@@ -38,7 +38,7 @@ object PhoneServer {
     fun start() {
         if (running) { bump(); return }
         val ip = localIp() ?: run { address = ""; return }
-        if (code.isEmpty()) code = (1000..9999).random().toString()
+        if (code.isEmpty()) newCode()
         address = "http://$ip:$PORT"
         bump()
         try {
@@ -60,6 +60,17 @@ object PhoneServer {
                 }
             }
         } catch (e: Exception) { running = false; address = "" }
+    }
+
+    /**
+     * Código nuevo (y QR nuevo) cada vez que se abre superFLIX: los móviles que ya estaban
+     * conectados dejan de tener acceso y hay que volver a escanear.
+     */
+    fun newCode() {
+        var c: String
+        do { c = (100000..999999).random().toString() } while (c == code)
+        code = c
+        showManual = false
     }
 
     fun stop() {
@@ -116,8 +127,8 @@ object PhoneServer {
         val ok = "200 OK"
         // El QR abre http://IP:PUERTO/CÓDIGO: entra directamente
         if (r.path == "/$code") return Triple("200 OK", "text/html", redirect("/?k=$code"))
-        if (r.q("k") != code) return Triple(ok, "text/html", page("Introduce el código que ves en la tele", """
-            <form method="get" action="/"><input name="k" inputmode="numeric" placeholder="Código de 4 cifras" autofocus>
+        if (r.q("k") != code) return Triple(ok, "text/html", page("Código caducado o incorrecto: vuelve a escanear el QR de la tele o escribe el código", """
+            <form method="get" action="/"><input name="k" inputmode="numeric" placeholder="Código de 6 cifras" autofocus>
             <button>Entrar</button></form>"""))
         bump()
         val k = code

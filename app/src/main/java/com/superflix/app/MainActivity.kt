@@ -47,8 +47,24 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         App.visible = true
+        val ps = com.superflix.app.engine.PhoneServer
+        // Al abrir superFLIX (o volver tras más de 30 s fuera) el código cambia: hay que volver a escanear.
+        // Volver del reproductor no cuenta.
+        if (leftAt == 0L || System.currentTimeMillis() - leftAt > 30_000) ps.newCode()
+        leftAt = -1L
         // La página del móvil (y su QR) se enciende sola al abrir superFLIX
-        com.superflix.app.engine.PhoneServer.start()
+        ps.start()
     }
-    override fun onStop() { super.onStop(); App.visible = false }
+
+    override fun onStop() {
+        super.onStop()
+        App.visible = false
+        // Si lo que tapa la pantalla es nuestro reproductor, no cuenta como salir de superFLIX
+        if (!PlayerActivity.open) leftAt = System.currentTimeMillis()
+    }
+
+    companion object {
+        /** Cuándo se salió de superFLIX (0 = nunca abierta en este proceso; -1 = está abierta). */
+        private var leftAt = 0L
+    }
 }
