@@ -337,9 +337,13 @@ class TorrentEngine(private val ctx: Context) {
                 when (alert.type()) {
                     AlertType.ADD_TORRENT -> {
                         Diag.step("Aviso de libtorrent: torrent añadido")
-                        val h = (alert as TorrentAlert<*>).handle()
-                        val hash = h.infoHash().toHex()
+                        val ah = (alert as TorrentAlert<*>).handle()
+                        val ih = ah.infoHash()
+                        val hash = ih.toHex()
                         val paused = known[hash] ?: return
+                        // OJO: el "handle" de un aviso apunta a la memoria del propio aviso, que libtorrent
+                        // borra enseguida. Hay que pedir al motor una referencia propia para guardarla.
+                        val h = sm?.find(ih) ?: return
                         handles[hash] = h
                         h.unsetFlags(TorrentFlags.AUTO_MANAGED)
                         if (paused || vpnBlocked) h.pause() else h.resume()
