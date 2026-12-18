@@ -1,0 +1,251 @@
+package com.superflix.app.engine
+
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.superflix.app.App
+import com.superflix.app.data.Fmt
+import com.superflix.app.data.PState
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import kotlin.concurrent.thread
+
+/**
+ * "Desde el móvil": una pequeña página web, solo dentro de tu wifi y protegida con un código,
+ * para pegar enlaces magnet o subir .torrent sin usar el mando. Se apaga sola a los 15 minutos sin uso.
+ */
+object PhoneServer {
+    const val PORT = 8687
+    var running by mutableStateOf(false); private set
+    var address by mutableStateOf(""); private set
+    var code by mutableStateOf(""); private set
+    private var server: ServerSocket? = null
+    @Volatile private var stopAt = 0L
+
+    private fun bump() { stopAt = System.currentTimeMillis() + 15 * 60_000L }
+
+    fun start() {
+        if (running) { bump(); return }
+        val ip = localIp() ?: run { address = ""; return }
+        code = (1000..9999).random().toString()
+        address = "http://$ip:$PORT"
+        bump()
+        try {
+            val s = ServerSocket(PORT)
+            server = s
+            running = true
+            thread(name = "superflix-web", isDaemon = true) {
+                while (running && !s.isClosed) {
+                    try {
+                        val c = s.accept()
+                        thread(isDaemon = true) { try { handle(c) } catch (_: Throwable) { } }
+                    } catch (_: Exception) { }
+                }
+            }
+            thread(isDaemon = true) {
+                while (running) { Thread.sleep(10_000); if (System.currentTimeMillis() > stopAt) stop() }
+            }
+        } catch (e: Exception) { running = false; address = "" }
+    }
+
+    fun stop() {
+        running = false
+        try { server?.close() } catch (_: Exception) { }
+        server = null
+    }
+
+    private fun localIp(): String? = try {
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("wg") }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
+    } catch (e: Exception) { null }
+
+    private class Req(val method: String, val path: String, val query: List<Pair<String, String>>, val form: List<Pair<String, String>>) {
+        fun q(k: String) = form.firstOrNull { it.first == k }?.second ?: query.firstOrNull { it.first == k }?.second
+        fun all(k: String) = form.filter { it.first == k }.map { it.second }
+    }
+
+    private fun handle(sock: Socket) {
+        sock.use { s ->
+            s.soTimeout = 20_000
+            val input = BufferedInputStream(s.getInputStream())
+            val head = ByteArrayOutputStream()
+            var last4 = 0
+            while (true) {
+                val b = input.read()
+                if (b < 0) break
+                head.write(b)
+                last4 = (last4 shl 8) or b
+                if (last4 == 0x0D0A0D0A || head.size() > 16_384) break
+            }
+            val h = head.toString("UTF-8")
+            val parts = (h.lineSequence().firstOrNull() ?: return).split(' ')
+            val method = parts.getOrNull(0) ?: "GET"
+            val full = parts.getOrNull(1) ?: "/"
+            val len = Regex("(?i)content-length:\\s*(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val body = if (len > 0) {
+                val buf = ByteArray(minOf(len, 30_000_000)); var read = 0
+                while (read < buf.size) { val n = input.read(buf, read, buf.size - read); if (n < 0) break; read += n }
+                String(buf, 0, read, Charsets.UTF_8)
+            } else ""
+            val req = Req(method, full.substringBefore('?'), parse(full.substringAfter('?', "")), parse(body))
+            val (status, type, out) = route(req)
+            val bytes = out.toByteArray(Charsets.UTF_8)
+            val o = s.getOutputStream()
+            o.write("HTTP/1.1 $status\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n".toByteArray())
+            o.write(bytes); o.flush()
+        }
+    }
+
+    private fun route(r: Req): Triple<String, String, String> {
+        val ok = "200 OK"
+        if (r.q("k") != code) return Triple(ok, "text/html", page("Introduce el código que ves en la tele", """
+            <form method="get" action="/"><input name="k" inputmode="numeric" placeholder="Código de 4 cifras" autofocus>
+            <button>Entrar</button></form>"""))
+        bump()
+        val k = code
+        val e = App.engine
+        return when (r.path) {
+            "/s" -> Triple(ok, "text/html", status(k))
+            "/add" -> {
+                val magnet = r.q("magnet").orEmpty().trim()
+                val b64 = r.q("t").orEmpty()
+                val id = when {
+                    b64.isNotEmpty() -> try {
+                        e.addTorrentBytes(Base64.decode(b64.substringAfter("base64,"), Base64.DEFAULT), r.q("tn") ?: "Archivo .torrent")
+                    } catch (_: Exception) { null }
+                    magnet.isNotEmpty() -> e.addMagnet(magnet)
+                    else -> null
+                }
+                if (id == null) Triple(ok, "text/html", page("Algo no ha ido bien", "<p>No es un enlace magnet ni un .torrent válido.</p><p><a href=\"/?k=$k\">Volver</a></p>"))
+                else Triple(ok, "text/html", redirect("/p?id=$id&k=$k"))
+            }
+            "/p" -> Triple(ok, "text/html", pendingPage(r.q("id")?.toIntOrNull() ?: -1, k))
+            "/ok" -> {
+                val id = r.q("id")?.toIntOrNull() ?: -1
+                val sel = r.all("f").mapNotNull { it.toIntOrNull() }.toSet()
+                val dir = App.prefs.saveDir
+                val err = runOnMain { e.confirm(id, sel, r.q("auto") == "1", dir) }
+                if (err != null) Triple(ok, "text/html", page("No se pudo empezar", "<p>${esc(err)}</p><p><a href=\"/p?id=$id&k=$k\">Volver</a></p>"))
+                else Triple(ok, "text/html", redirect("/?k=$k"))
+            }
+            "/x" -> { e.cancelPending(r.q("id")?.toIntOrNull() ?: -1); Triple(ok, "text/html", redirect("/?k=$k")) }
+            "/act" -> {
+                val hash = r.q("h").orEmpty()
+                runOnMain {
+                    when (r.q("a")) {
+                        "pause" -> e.pause(hash)
+                        "resume" -> e.resume(hash)
+                        "auto1" -> e.setAutoPlay(hash, true)
+                        "auto0" -> e.setAutoPlay(hash, false)
+                    }
+                }
+                Triple(ok, "text/html", redirect("/?k=$k"))
+            }
+            else -> Triple(ok, "text/html", home(k))
+        }
+    }
+
+    private fun <T> runOnMain(f: () -> T): T = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Main) { f() }
+
+    private fun home(k: String) = page("Añadir descarga", """
+        <form method="post" action="/add"><input type="hidden" name="k" value="$k">
+        <label>Pega el enlace magnet</label>
+        <textarea name="magnet" rows="4" placeholder="magnet:?xt=urn:btih:..."></textarea>
+        <button>Añadir</button></form>
+        <form method="post" action="/add" id="tf"><input type="hidden" name="k" value="$k">
+        <input type="hidden" name="t" id="t"><input type="hidden" name="tn" id="tn">
+        <label>…o sube un archivo .torrent</label>
+        <input type="file" accept=".torrent,application/x-bittorrent" id="file">
+        </form>
+        <h2>Descargas</h2><div id="st">${status(k)}</div>
+        <p class=s>Esta página solo funciona dentro de tu wifi y se apaga sola a los 15 minutos sin uso.</p>
+        <script>
+        document.getElementById('file').onchange=function(ev){var f=ev.target.files[0];if(!f)return;
+          var r=new FileReader();r.onload=function(){document.getElementById('t').value=r.result;
+          document.getElementById('tn').value=f.name.replace(/\.torrent${'$'}/i,'');document.getElementById('tf').submit();};r.readAsDataURL(f);};
+        setInterval(function(){fetch('/s?k=$k').then(function(x){return x.text()}).then(function(h){document.getElementById('st').innerHTML=h})},3000);
+        </script>""")
+
+    private fun status(k: String): String {
+        val e = App.engine
+        val sb = StringBuilder()
+        e.pending.toList().forEach { p ->
+            val what = when (p.state) {
+                PState.RESOLVING -> "Obteniendo la lista de archivos…"
+                PState.READY -> "<a href=\"/p?id=${p.id}&k=$k\"><b>Elegir archivos →</b></a>"
+                PState.ERROR -> "⚠ ${esc(p.error ?: "")} · <a href=\"/p?id=${p.id}&k=$k\">ver</a>"
+            }
+            sb.append("<div class=c><b>${esc(p.name.ifBlank { p.label })}</b><p class=s>$what</p></div>")
+        }
+        if (e.items.isEmpty() && e.pending.isEmpty()) sb.append("<p class=s>Aún no hay descargas.</p>")
+        e.items.toList().forEach { d ->
+            val l = e.live[d.hash]
+            val prog = if (d.done) 1f else l?.progress ?: 0f
+            val line = when {
+                d.done -> "✓ Terminada · ${Fmt.size(d.wanted)}"
+                l?.error != null -> "⚠ ${esc(l.error)}"
+                else -> "${l?.state ?: "En cola"} · ${Fmt.pct(prog)} de ${Fmt.size(d.wanted)} · ↓ ${Fmt.speed(l?.down ?: 0)} · queda ${Fmt.eta(l?.etaSec ?: -1)}"
+            }
+            val acts = if (d.done) "" else {
+                val pr = if (d.paused) "<a href=\"/act?a=resume&h=${d.hash}&k=$k\">Reanudar</a>" else "<a href=\"/act?a=pause&h=${d.hash}&k=$k\">Pausar</a>"
+                val au = if (d.autoPlay) "<a href=\"/act?a=auto0&h=${d.hash}&k=$k\">☑ Reproducir al terminar</a>" else "<a href=\"/act?a=auto1&h=${d.hash}&k=$k\">☐ Reproducir al terminar</a>"
+                "<p class=s>$pr · $au</p>"
+            }
+            sb.append("<div class=c><b>${esc(d.name)}</b><div class=bar><i style=\"width:${(prog * 100).toInt()}%\"></i></div><p class=s>$line</p>$acts</div>")
+        }
+        return sb.toString()
+    }
+
+    private fun pendingPage(id: Int, k: String): String {
+        val p = App.engine.pending.firstOrNull { it.id == id } ?: return redirect("/?k=$k")
+        return when (p.state) {
+            PState.RESOLVING -> page("Un momento…", """<meta http-equiv="refresh" content="3">
+                <p><b>${esc(p.label)}</b></p><p>Obteniendo la lista de archivos. Puede tardar hasta 3 minutos si hay pocas fuentes.</p>
+                <p><a href="/x?id=$id&k=$k">Cancelar</a></p>""")
+            PState.ERROR -> page("No se pudo leer", "<p>${esc(p.error ?: "")}</p><p><a href=\"/x?id=$id&k=$k\">Quitar</a> · <a href=\"/?k=$k\">Volver</a></p>")
+            PState.READY -> {
+                val rows = p.files.joinToString("") { f ->
+                    "<label class=f><input type=checkbox name=f value=${f.index}${if (f.selected) " checked" else ""}> ${esc(f.path)} <span class=s>${Fmt.size(f.size)}</span></label>"
+                }
+                page("Elige qué descargar", """
+                    <p><b>${esc(p.name)}</b></p>
+                    <form method="post" action="/ok"><input type="hidden" name="k" value="$k"><input type="hidden" name="id" value="$id">
+                    <p class=s><a href="#" onclick="t(true);return false">Todos</a> · <a href="#" onclick="t(false);return false">Ninguno</a></p>
+                    $rows
+                    <label class=f><input type=checkbox name=auto value=1> <b>Reproducir automáticamente al terminar</b></label>
+                    <p class=s>Se guardará en: ${esc(App.prefs.saveDir)}</p>
+                    <button>Descargar</button></form>
+                    <p><a href="/x?id=$id&k=$k">Cancelar</a></p>
+                    <script>function t(v){document.querySelectorAll('input[name=f]').forEach(function(c){c.checked=v})}</script>""")
+            }
+        }
+    }
+
+    private fun redirect(to: String) = "<!doctype html><meta http-equiv=\"refresh\" content=\"0;url=$to\"><a href=\"$to\">Continuar</a>"
+
+    private fun dec(s: String): String = try { URLDecoder.decode(s, "UTF-8") } catch (e: Exception) { s }
+
+    private fun parse(q: String): List<Pair<String, String>> = q.split('&').filter { it.contains('=') }
+        .map { dec(it.substringBefore('=')) to dec(it.substringAfter('=')) }
+        .filter { it.first.isNotEmpty() }
+
+    private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    private fun page(title: String, content: String) = """<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>superFLIX</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#07090F;color:#F2F6FC;padding:20px;max-width:720px}
+h1{font-size:22px}h1 b{color:#FF4D6A}h2{font-size:17px;margin-top:28px}label{display:block;margin:16px 0 6px;color:#A9B3C4;font-size:14px}
+textarea,input[type=text],input[name=k]{width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px}
+button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:12px;background:#FF4D6A;color:#07090F;font-weight:700;font-size:16px}
+a{color:#FF4D6A}.s{color:#8A94A6;font-size:13px;margin:4px 0}.c{background:#121826;border:1px solid #2A3447;border-radius:12px;padding:12px;margin:10px 0;word-break:break-word}
+.bar{height:8px;background:#2A3447;border-radius:4px;margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;background:#FF4D6A}
+label.f{color:#F2F6FC;margin:8px 0;word-break:break-all}input[type=checkbox]{transform:scale(1.3);margin-right:8px}</style></head>
+<body><h1>super<b>FLIX</b> · $title</h1>$content</body></html>"""
+}

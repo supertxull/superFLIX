@@ -1,0 +1,4 @@
+-dontobfuscate
+-keep class com.superflix.app.** { *; }
+-keep class org.libtorrent4j.** { *; }
+-dontwarn org.libtorrent4j.**

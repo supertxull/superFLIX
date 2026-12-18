@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="updates" path="updates/" />
+    <!-- Para "Abrir con…" (VLC, etc.): vídeos en la memoria interna o en el USB -->
+    <root-path name="root" path="/" />
+</paths>
