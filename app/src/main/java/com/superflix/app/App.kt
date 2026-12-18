@@ -47,6 +47,13 @@ class App : Application() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
+        /** Reproduce un archivo cualquiera (de la biblioteca). */
+        fun playFile(path: String, title: String) {
+            try {
+                inst.startActivity(Intent(inst, PlayerActivity::class.java).putExtra("path", path).putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+        }
+
         fun play(d: Download, path: String? = null): Boolean {
             val i = playIntent(d, path) ?: run { com.superflix.app.ui.Toast.show("No hay ningún vídeo en esta descarga"); return false }
             return try { inst.startActivity(i); true } catch (_: Exception) { false }
@@ -59,6 +66,7 @@ class App : Application() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             TorrentService.notifyDone(inst, d.name, pi)
+            com.superflix.app.data.Library.scan(inst)
             val canAuto = d.autoPlay && d.videos.isNotEmpty()
             when {
                 canAuto && visible && !PlayerActivity.open -> play(d)

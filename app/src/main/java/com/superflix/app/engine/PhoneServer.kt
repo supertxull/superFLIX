@@ -157,6 +157,15 @@ object PhoneServer {
                 if (err != null) Triple(ok, "text/html", page("No se pudo empezar", "<p>${esc(err)}</p><p><a href=\"/p?id=$id&k=$k\">Volver</a></p>"))
                 else Triple(ok, "text/html", redirect("/?k=$k"))
             }
+            "/tmdb" -> {
+                val key = r.q("key").orEmpty().trim()
+                val err = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { com.superflix.app.data.Tmdb.check(key) }
+                if (err != null) Triple(ok, "text/html", page("Clave de TMDB", "<p>⚠ ${esc(err)}</p><p><a href=\"/?k=$k\">Volver</a></p>"))
+                else {
+                    runOnMain { App.prefs.changeTmdbKey(key); com.superflix.app.data.Tmdb.refreshAll() }
+                    Triple(ok, "text/html", page("Clave guardada ✓", "<p>La tele ya está buscando las carátulas.</p><p><a href=\"/?k=$k\">Volver</a></p>"))
+                }
+            }
             "/x" -> { e.cancelPending(r.q("id")?.toIntOrNull() ?: -1); Triple(ok, "text/html", redirect("/?k=$k")) }
             "/act" -> {
                 val hash = r.q("h").orEmpty()
@@ -187,6 +196,12 @@ object PhoneServer {
         <input type="file" accept=".torrent,application/x-bittorrent" id="file">
         </form>
         <h2>Descargas</h2><div id="st">${status(k)}</div>
+        <h2>Carátulas (TMDB)</h2>
+        <p class=s>${if (App.prefs.tmdbKey.isBlank()) "Sin clave todavía." else "✓ Clave guardada (…${App.prefs.tmdbKey.takeLast(4)}). Puedes cambiarla."}</p>
+        <form method="post" action="/tmdb"><input type="hidden" name="k" value="$k">
+        <label>Pega tu «API Key» de TMDB (32 caracteres)</label>
+        <input name="key" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">
+        <button>Guardar clave</button></form>
         <p class=s>Esta página solo funciona dentro de tu wifi y se apaga sola a los 15 minutos sin uso.</p>
         <script>
         document.getElementById('file').onchange=function(ev){var f=ev.target.files[0];if(!f)return;

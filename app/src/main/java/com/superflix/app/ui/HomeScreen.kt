@@ -68,7 +68,7 @@ fun Logo(size: Int = 30) {
 }
 
 @Composable
-fun HomeScreen() {
+fun TorrentsScreen() {
     val e = App.engine
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val first = remember { FocusRequester() }
@@ -86,12 +86,8 @@ fun HomeScreen() {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 24.dp)) {
         // Cabecera
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Logo()
-            Spacer(Modifier.width(28.dp))
-            Btn(Icons.Rounded.Add, "Añadir magnet", { Nav.go(Screen.Add) }, accent = true, focusRequester = first)
-            Spacer(Modifier.width(10.dp))
-            Btn(Icons.Rounded.Settings, "Ajustes", { Nav.go(Screen.Settings) })
+        TopBar(Tab.TORRENTS, first) {
+            Btn(Icons.Rounded.Add, "Añadir magnet", { Nav.go(Screen.Add) }, accent = true)
             App.updater.available?.let { av ->
                 Spacer(Modifier.width(10.dp))
                 Btn(Icons.Rounded.SystemUpdate, "Actualizar a 1.0.${av.first}", { App.scope.launch { App.updater.downloadAndInstall() } }, accent = true)

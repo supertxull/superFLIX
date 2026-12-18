@@ -75,6 +75,9 @@ dependencies {
     // Generador de códigos QR (ZXing, licencia Apache 2.0): calcula el QR en la propia TV Box, sin internet
     implementation("com.google.zxing:core:3.5.3")
 
+    // Carga de imágenes (carátulas), la misma que usa superTV
+    implementation("io.coil-kt:coil-compose:2.7.0")
+
     // Motor torrent: libtorrent (C++) con su envoltorio Java libtorrent4j, licencia MIT
     val lt = "2.1.0-39"
     implementation("org.libtorrent4j:libtorrent4j:$lt")

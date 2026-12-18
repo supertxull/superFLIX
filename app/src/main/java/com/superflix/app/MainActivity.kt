@@ -23,8 +23,26 @@ class MainActivity : ComponentActivity() {
             try { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) } catch (_: Exception) { }
         }
         handle(intent)
+        com.superflix.app.data.Library.scan(this)
+        // Volver a buscar vídeos al conectar o quitar un disco USB
+        val f = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED); addAction(Intent.ACTION_MEDIA_UNMOUNTED); addAction(Intent.ACTION_MEDIA_EJECT)
+            addDataScheme("file")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(this, usb, f, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         // Buscar actualización como mucho cada 12 horas
         if (System.currentTimeMillis() - App.prefs.lastUpdateCheck > 12 * 3600_000L) App.scope.launch { App.updater.check() }
+    }
+
+    private val usb = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            App.scope.launch { kotlinx.coroutines.delay(3000); com.superflix.app.data.Library.scan(this@MainActivity) }
+        }
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(usb) } catch (_: Exception) { }
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -52,6 +70,8 @@ class MainActivity : ComponentActivity() {
         // Volver del reproductor no cuenta.
         if (leftAt == 0L || System.currentTimeMillis() - leftAt > 30_000) ps.newCode()
         leftAt = -1L
+        // Al volver (por ejemplo tras conceder el permiso de archivos), refrescar la biblioteca si hace rato
+        if (System.currentTimeMillis() - com.superflix.app.data.Library.lastScan > 120_000) com.superflix.app.data.Library.scan(this)
         // La página del móvil (y su QR) se enciende sola al abrir superFLIX
         ps.start()
     }

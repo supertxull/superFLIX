@@ -96,6 +96,7 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return
         val d = p.duration
         val pos = p.currentPosition
+        App.prefs.setDuration(path, d)
         // Si quedan menos de 3 minutos, se considera vista
         App.prefs.setPosition(path, if (d > 0 && d - pos < 180_000) 0 else pos)
     }

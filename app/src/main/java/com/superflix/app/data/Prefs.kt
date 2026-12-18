@@ -31,7 +31,25 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastUpdateCheck", 0)
         set(v) { sp.edit().putLong("lastUpdateCheck", v).apply() }
 
-    /** Posición donde te quedaste viendo cada archivo ("Seguir viendo"). */
+    /** Posición donde te quedaste viendo cada archivo ("Seguir viendo") y cuándo lo viste. */
     fun position(path: String): Long = sp.getLong("pos:$path", 0)
-    fun setPosition(path: String, ms: Long) { sp.edit().putLong("pos:$path", ms).apply() }
+    fun watchedAt(path: String): Long = sp.getLong("at:$path", 0)
+    fun setPosition(path: String, ms: Long) {
+        sp.edit().putLong("pos:$path", ms).putLong("at:$path", if (ms > 0) System.currentTimeMillis() else 0).apply()
+        watchTick++
+    }
+    fun setDuration(path: String, ms: Long) { if (ms > 0) sp.edit().putLong("dur:$path", ms).apply() }
+    /** Parte vista (0..1) para la barrita de "Seguir viendo". */
+    fun progress(path: String): Float {
+        val d = sp.getLong("dur:$path", 0); val p = position(path)
+        return if (d > 0) (p.toFloat() / d).coerceIn(0f, 1f) else if (p > 0) 0.1f else 0f
+    }
+    /** Cambia cada vez que se guarda una posición (para refrescar "Seguir viendo"). */
+    var watchTick by mutableIntStateOf(0)
+        private set
+
+    /** Clave de TMDB (se guarda solo en esta TV Box). */
+    var tmdbKey by mutableStateOf(sp.getString("tmdbKey", "") ?: "")
+        private set
+    fun changeTmdbKey(v: String) { tmdbKey = v.trim(); sp.edit().putString("tmdbKey", v.trim()).apply() }
 }

@@ -1,6 +1,8 @@
 package com.superflix.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,11 +88,7 @@ fun SettingsScreen() {
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 60.dp), contentPadding = PaddingValues(vertical = 30.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Btn(Icons.Rounded.ArrowBack, "", { Nav.back() }, focusRequester = first)
-                Spacer(Modifier.width(16.dp))
-                Text("Ajustes", style = T.h1)
-            }
+            TopBar(Tab.SETTINGS, first)
         }
         item {
             Section("Carpeta de descargas")
@@ -103,6 +101,7 @@ fun SettingsScreen() {
             Spacer(Modifier.height(8.dp))
             Btn(Icons.Rounded.Folder, "Cambiar carpeta", { Nav.go(Screen.Folder) })
         }
+        item { TmdbSection() }
         item {
             Section("Permisos")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,4 +227,54 @@ private fun Row2(icon: androidx.compose.ui.graphics.vector.ImageVector, title: S
             }
         }
     }
+}
+
+/** Clave de TMDB para las carátulas y sinopsis. */
+@Composable
+private fun TmdbSection() {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    val has = App.prefs.tmdbKey.isNotBlank()
+    Section("Carátulas (TMDB)", "Carátulas, fondos y sinopsis en castellano de themoviedb.org. Gratis para uso personal.")
+    Text(if (has) "✓ Clave guardada (…${App.prefs.tmdbKey.takeLast(4)})" else "✗ Sin clave: se usan las carátulas de tus carpetas (poster.jpg)", style = T.title)
+    Spacer(Modifier.height(8.dp))
+    Text("Lo más cómodo: en Torrents escanea el QR con el móvil y pega allí la clave. O escríbela aquí:", style = T.small)
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = text, onValueChange = { text = it.trim() }, singleLine = true,
+            textStyle = T.title.copy(color = C.text), cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent),
+            modifier = Modifier.width(420.dp).height(42.dp).clip(RoundedCornerShape(10.dp)).background(C.panel)
+                .border(if (focused) 3.dp else 1.dp, if (focused) C.accent else C.border, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .onFocusChanged { focused = it.isFocused }.then(dpadEscape()),
+        )
+        Spacer(Modifier.width(8.dp))
+        Btn(null, "Pegar", {
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()?.let { text = it }
+        })
+        Spacer(Modifier.width(8.dp))
+        Btn(null, "Probar y guardar", {
+            val k = text
+            msg = "Comprobando…"
+            scope.launch {
+                val err = com.superflix.app.data.Tmdb.check(k)
+                if (err == null) {
+                    App.prefs.changeTmdbKey(k); text = ""; msg = "✓ Clave correcta. Buscando carátulas…"
+                    com.superflix.app.data.Tmdb.refreshAll()
+                } else msg = err
+            }
+        }, accent = true, enabled = text.length >= 20)
+        if (has) {
+            Spacer(Modifier.width(8.dp))
+            Btn(null, "Quitar", { App.prefs.changeTmdbKey(""); msg = "Clave quitada" })
+        }
+    }
+    if (msg.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(msg, style = T.small) }
+    Spacer(Modifier.height(6.dp))
+    Text("Datos e imágenes de TMDB. Esta app usa la API de TMDB, pero TMDB no la avala ni la certifica.", style = T.small.copy(color = C.dim))
 }
