@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -93,6 +94,7 @@ fun HomeScreen() {
             Btn(Icons.Rounded.PhoneAndroid, if (PhoneServer.running) "Móvil activo" else "Desde el móvil", {
                 PhoneServer.start()
                 if (!PhoneServer.running) Toast.show("No se pudo activar: ¿está la TV Box conectada a la wifi o al cable de red?")
+                else PhoneServer.showQr = true
             })
             Spacer(Modifier.width(10.dp))
             Btn(Icons.Rounded.Settings, "Ajustes", { Nav.go(Screen.Settings) })
@@ -128,8 +130,12 @@ fun HomeScreen() {
             Spacer(Modifier.height(8.dp))
         }
         if (PhoneServer.running) {
-            Banner("En el móvil (misma wifi) abre  ${PhoneServer.address}  y escribe el código  ${PhoneServer.code}", C.ok) {
-                Btn(Icons.Rounded.Close, "Cerrar", { PhoneServer.stop() })
+            Banner("Móvil activo: escanea el QR, o abre  ${PhoneServer.address}  con el código  ${PhoneServer.code}", C.ok) {
+                Row {
+                    Btn(Icons.Rounded.QrCode2, "Ver QR", { PhoneServer.showQr = true })
+                    Spacer(Modifier.width(8.dp))
+                    Btn(Icons.Rounded.Close, "Cerrar", { PhoneServer.stop() })
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -157,6 +163,7 @@ fun HomeScreen() {
     }
 
     toDelete?.let { d -> DeleteDialog(d) { toDelete = null } }
+    if (PhoneServer.showQr && PhoneServer.running) QrDialog()
     chooseVideo?.let { d -> VideoChooser(d) { chooseVideo = null } }
 }
 
@@ -242,9 +249,9 @@ private fun OpenWithButton(d: Download) {
 
 @Composable
 fun DialogBox(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.widthIn(min = 420.dp, max = 640.dp).clip(RoundedCornerShape(18.dp)).background(C.bg2)
+            Modifier.widthIn(min = 420.dp, max = 760.dp).clip(RoundedCornerShape(18.dp)).background(C.bg2)
                 .border(1.dp, C.border, RoundedCornerShape(18.dp)).padding(22.dp),
         ) {
             Text(title, style = T.h2)

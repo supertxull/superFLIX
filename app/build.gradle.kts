@@ -72,6 +72,9 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // Generador de códigos QR (ZXing, licencia Apache 2.0): calcula el QR en la propia TV Box, sin internet
+    implementation("com.google.zxing:core:3.5.3")
+
     // Motor torrent: libtorrent (C++) con su envoltorio Java libtorrent4j, licencia MIT
     val lt = "2.1.0-39"
     implementation("org.libtorrent4j:libtorrent4j:$lt")

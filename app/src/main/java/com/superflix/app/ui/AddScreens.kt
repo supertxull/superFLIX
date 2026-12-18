@@ -88,7 +88,7 @@ fun AddScreen() {
             Spacer(Modifier.width(10.dp))
             Btn(Icons.Rounded.Download, "Añadir", go, accent = true, enabled = text.isNotBlank())
             Spacer(Modifier.width(10.dp))
-            Btn(Icons.Rounded.PhoneAndroid, "Desde el móvil", { PhoneServer.start(); Nav.back() })
+            Btn(Icons.Rounded.PhoneAndroid, "Desde el móvil", { PhoneServer.start(); if (PhoneServer.running) PhoneServer.showQr = true; Nav.back() })
         }
     }
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (_: Exception) { } }

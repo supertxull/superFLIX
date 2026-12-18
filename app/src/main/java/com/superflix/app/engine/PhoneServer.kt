@@ -25,6 +25,10 @@ object PhoneServer {
     var running by mutableStateOf(false); private set
     var address by mutableStateOf(""); private set
     var code by mutableStateOf(""); private set
+    /** Mostrar la ventana con el QR en la tele. */
+    var showQr by mutableStateOf(false)
+    /** Dirección que lleva el QR: abre la página ya desbloqueada con el código. */
+    val link: String get() = "$address/?k=$code"
     private var server: ServerSocket? = null
     @Volatile private var stopAt = 0L
 
@@ -56,6 +60,7 @@ object PhoneServer {
 
     fun stop() {
         running = false
+        showQr = false
         try { server?.close() } catch (_: Exception) { }
         server = null
     }

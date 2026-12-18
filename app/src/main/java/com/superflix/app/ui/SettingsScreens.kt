@@ -118,13 +118,13 @@ fun SettingsScreen() {
             if (!overlay) Text("Alternativa desde un PC: ${Storage.ADB_OVERLAY}", style = T.small)
         }
         item {
-            Section("Límite de subida", "Mientras descarga, compartes trozos con otros; al terminar deja de compartir.")
+            Section("Límite de subida", "Mientras descarga, compartes; al terminar deja de compartir.")
             Choices(listOf(25, 50, 100, 250, 500), prefs.upKBps, { "$it KB/s" }) { prefs.setUp(it); App.engine.applyLimits() }
             Section("Límite de bajada")
             Choices(listOf(0, 1024, 2048, 5120, 10240), prefs.downKBps, { if (it == 0) "Sin límite" else "${it / 1024} MB/s" }) { prefs.setDown(it); App.engine.applyLimits() }
         }
         item {
-            Section("Privacidad", "Con BitTorrent tu IP es visible para los demás usuarios.")
+            Section("Privacidad", "Con superFLIX tu IP es visible para los demás usuarios.")
             Check(prefs.vpnOnly, "Solo descargar con VPN activa", { prefs.setVpn(it) }, Modifier.width(420.dp),
                 sub = if (vpnNow) "Ahora mismo: VPN activa ✓" else "Ahora mismo: no hay VPN")
         }
