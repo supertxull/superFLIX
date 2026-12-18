@@ -73,12 +73,10 @@ fun PhonePanel() {
             .border(1.dp, C.border, RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Añadir desde el móvil", style = T.h2, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(14.dp))
         if (PhoneServer.running) {
             QrImage(PhoneServer.link, qr)
             Spacer(Modifier.height(14.dp))
-            Text("Escanéalo con la cámara del móvil, en la misma wifi, y pega el enlace magnet.", style = T.body, textAlign = TextAlign.Center)
+            Text("Móvil conectado a misma WiFi", style = T.body, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Btn(null, "Manual", { PhoneServer.showManual = true })
         } else {
