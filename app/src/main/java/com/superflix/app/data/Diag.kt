@@ -78,15 +78,16 @@ object Diag {
         if (Build.VERSION.SDK_INT >= 30) {
             val am = ctx.getSystemService(ActivityManager::class.java)
             val list = try { am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5) } catch (_: Exception) { emptyList() }
-            val last = list.firstOrNull()
-            if (last != null && last.timestamp > seen) {
-                sp.edit().putLong("seen", last.timestamp).apply()
-                val badReasons = setOf(
+            list.maxOfOrNull { it.timestamp }?.let { if (it > seen) sp.edit().putLong("seen", it).apply() }
+            val badReasons = setOf(
                     ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR,
                     ApplicationExitInfo.REASON_LOW_MEMORY, ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
                     ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
                 )
-                if (last.reason in badReasons) {
+            // El cierre malo más reciente (por encima puede estar, por ejemplo, la instalación de una actualización)
+            val last = list.firstOrNull { it.timestamp > seen && it.reason in badReasons }
+            run {
+                if (last != null) {
                     bad = true
                     safeMode = true
                     sb.append("Cierre: ${fmt.format(Date(last.timestamp))}\nMotivo: ${reasonName(last.reason)}\n")
