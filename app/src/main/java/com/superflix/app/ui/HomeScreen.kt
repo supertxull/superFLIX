@@ -91,12 +91,6 @@ fun HomeScreen() {
             Spacer(Modifier.width(28.dp))
             Btn(Icons.Rounded.Add, "Añadir magnet", { Nav.go(Screen.Add) }, accent = true, focusRequester = first)
             Spacer(Modifier.width(10.dp))
-            Btn(Icons.Rounded.PhoneAndroid, if (PhoneServer.running) "Móvil activo" else "Desde el móvil", {
-                PhoneServer.start()
-                if (!PhoneServer.running) Toast.show("No se pudo activar: ¿está la TV Box conectada a la wifi o al cable de red?")
-                else PhoneServer.showQr = true
-            })
-            Spacer(Modifier.width(10.dp))
             Btn(Icons.Rounded.Settings, "Ajustes", { Nav.go(Screen.Settings) })
             App.updater.available?.let { av ->
                 Spacer(Modifier.width(10.dp))
@@ -129,41 +123,38 @@ fun HomeScreen() {
             Banner("Descargas en pausa: tienes marcado «Solo con VPN» y no hay ninguna VPN activa.", C.live)
             Spacer(Modifier.height(8.dp))
         }
-        if (PhoneServer.running) {
-            Banner("Móvil activo: escanea el QR, o abre  ${PhoneServer.address}  con el código  ${PhoneServer.code}", C.ok) {
-                Row {
-                    Btn(Icons.Rounded.QrCode2, "Ver QR", { PhoneServer.showQr = true })
-                    Spacer(Modifier.width(8.dp))
-                    Btn(Icons.Rounded.Close, "Cerrar", { PhoneServer.stop() })
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
 
-        if (!e.started) {
-            Text("Iniciando el motor torrent…", style = T.body)
-        } else if (e.items.isEmpty() && e.pending.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 560.dp)) {
-                    Text("Aún no hay descargas", style = T.h2)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Pulsa «Añadir magnet» o «Desde el móvil» para pegar un enlace sin usar el mando.", style = T.body)
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f)) {
+            if (!e.started) {
+                Text("Iniciando el motor torrent…", style = T.body)
+            } else if (e.items.isEmpty() && e.pending.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 560.dp)) {
+                        Text("Aún no hay descargas", style = T.h2)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Escanea el QR con el móvil para pegar un enlace sin usar el mando, o pulsa «Añadir magnet».", style = T.body)
+                    }
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(e.pending.toList(), key = { "p" + it.id }) { p -> PendingRow(p) }
+                    items(e.items.toList(), key = { it.hash }) { d ->
+                        DownloadRow(d, onDelete = { toDelete = d }, onPlay = {
+                            if (d.videos.size > 1) chooseVideo = d else App.play(d)
+                        })
+                    }
                 }
             }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                items(e.pending.toList(), key = { "p" + it.id }) { p -> PendingRow(p) }
-                items(e.items.toList(), key = { it.hash }) { d ->
-                    DownloadRow(d, onDelete = { toDelete = d }, onPlay = {
-                        if (d.videos.size > 1) chooseVideo = d else App.play(d)
-                    })
-                }
+    
             }
+            Spacer(Modifier.width(24.dp))
+            PhonePanel()
         }
     }
 
     toDelete?.let { d -> DeleteDialog(d) { toDelete = null } }
-    if (PhoneServer.showQr && PhoneServer.running) QrDialog()
+    if (PhoneServer.showManual && PhoneServer.running) ManualDialog()
     chooseVideo?.let { d -> VideoChooser(d) { chooseVideo = null } }
 }
 

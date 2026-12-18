@@ -69,7 +69,7 @@ fun AddScreen() {
             Text("Añadir enlace magnet", style = T.h1)
         }
         Spacer(Modifier.height(24.dp))
-        Text("Escribe o pega el enlace (empieza por «magnet:?»). Con el mando es incómodo: mejor usa «Desde el móvil».", style = T.body)
+        Text("Escribe o pega el enlace (empieza por «magnet:?»). Con el mando es incómodo: mejor escanea el QR de la pantalla de inicio con el móvil.", style = T.body)
         Spacer(Modifier.height(14.dp))
         BasicTextField(
             value = text, onValueChange = { text = it },
@@ -87,8 +87,6 @@ fun AddScreen() {
             })
             Spacer(Modifier.width(10.dp))
             Btn(Icons.Rounded.Download, "Añadir", go, accent = true, enabled = text.isNotBlank())
-            Spacer(Modifier.width(10.dp))
-            Btn(Icons.Rounded.PhoneAndroid, "Desde el móvil", { PhoneServer.start(); if (PhoneServer.running) PhoneServer.showQr = true; Nav.back() })
         }
     }
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (_: Exception) { } }

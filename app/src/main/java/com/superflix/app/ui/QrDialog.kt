@@ -2,6 +2,7 @@ package com.superflix.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
@@ -39,7 +42,7 @@ import com.superflix.app.engine.PhoneServer
 fun qrMatrix(text: String): BitMatrix? = try {
     QRCodeWriter().encode(
         text, BarcodeFormat.QR_CODE, 0, 0,
-        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 4, EncodeHintType.CHARACTER_SET to "UTF-8"),
+        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 4, EncodeHintType.CHARACTER_SET to "UTF-8"),
     )
 } catch (_: Exception) { null }
 
@@ -57,33 +60,51 @@ fun QrImage(text: String, size: Dp) {
     }
 }
 
-/** Ventana con el QR: lo escaneas con el móvil y se abre la página para pegar el magnet. */
+/**
+ * Panel fijo de la pantalla de inicio con el QR. Ocupa ~26 % del ancho de la tele para poder
+ * leerlo a unos 2 m (regla práctica: distancia de lectura ≈ 10 veces el lado del QR).
+ */
 @Composable
-fun QrDialog() {
-    val f = remember { FocusRequester() }
-    val close = { PhoneServer.showQr = false }
-    DialogBox("Añadir desde el móvil", close) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            QrImage(PhoneServer.link, 232.dp)
-            Spacer(Modifier.width(26.dp))
-            Column(Modifier.width(360.dp)) {
-                Text("Escanea el código con la cámara del móvil (conectado a la misma wifi). Se abre la página de superFLIX ya desbloqueada: pega el enlace magnet y pulsa Añadir.", style = T.body)
-                Spacer(Modifier.height(12.dp))
-                Text(buildAnnotatedString {
-                    append("¿Sin cámara? Abre ")
-                    withStyle(SpanStyle(color = C.text, fontWeight = FontWeight.Bold)) { append(PhoneServer.address) }
-                    append(" y escribe el código ")
-                    withStyle(SpanStyle(color = C.text, fontWeight = FontWeight.Bold)) { append(PhoneServer.code) }
-                    append(".\nSe apaga solo a los 15 minutos sin uso.")
-                }, style = T.small)
-                Spacer(Modifier.height(16.dp))
-                Row {
-                    Btn(null, "Hecho", close, accent = true, focusRequester = f)
-                    Spacer(Modifier.width(8.dp))
-                    Btn(null, "Apagar el acceso", { PhoneServer.stop() })
-                }
-            }
+fun PhonePanel() {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val qr = minOf(cfg.screenWidthDp * 0.26f, cfg.screenHeightDp * 0.50f).dp
+    Column(
+        Modifier.width(qr + 48.dp).clip(RoundedCornerShape(18.dp)).background(C.bg2)
+            .border(1.dp, C.border, RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Añadir desde el móvil", style = T.h2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        if (PhoneServer.running) {
+            QrImage(PhoneServer.link, qr)
+            Spacer(Modifier.height(14.dp))
+            Text("Escanéalo con la cámara del móvil, en la misma wifi, y pega el enlace magnet.", style = T.body, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Btn(null, "Manual", { PhoneServer.showManual = true })
+        } else {
+            Text("La TV Box no está conectada a la red, así que no hay QR.", style = T.body, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Btn(null, "Reintentar", { PhoneServer.start() })
         }
+    }
+}
+
+/** "Manual": la dirección y el código, para cuando no se puede escanear el QR. */
+@Composable
+fun ManualDialog() {
+    val f = remember { FocusRequester() }
+    val close = { PhoneServer.showManual = false }
+    DialogBox("Conexión manual", close) {
+        Text("Si no puedes escanear el QR, abre el navegador del móvil (en la misma wifi) y escribe:", style = T.body)
+        Spacer(Modifier.height(12.dp))
+        Text(PhoneServer.address.removePrefix("http://"), style = T.h1)
+        Spacer(Modifier.height(8.dp))
+        Text(buildAnnotatedString {
+            append("Código: ")
+            withStyle(SpanStyle(color = C.text, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 2.sp)) { append(PhoneServer.code) }
+        }, style = T.body)
+        Spacer(Modifier.height(16.dp))
+        Btn(null, "Hecho", close, accent = true, focusRequester = f)
     }
     LaunchedEffect(Unit) { try { f.requestFocus() } catch (_: Exception) { } }
 }

@@ -44,6 +44,11 @@ class MainActivity : ComponentActivity() {
         if (id != null) Nav.go(Screen.Pick(id))
     }
 
-    override fun onStart() { super.onStart(); App.visible = true }
+    override fun onStart() {
+        super.onStart()
+        App.visible = true
+        // La página del móvil (y su QR) se enciende sola al abrir superFLIX
+        com.superflix.app.engine.PhoneServer.start()
+    }
     override fun onStop() { super.onStop(); App.visible = false }
 }

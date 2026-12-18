@@ -17,18 +17,19 @@ import java.net.URLDecoder
 import kotlin.concurrent.thread
 
 /**
- * "Desde el móvil": una pequeña página web, solo dentro de tu wifi y protegida con un código,
- * para pegar enlaces magnet o subir .torrent sin usar el mando. Se apaga sola a los 15 minutos sin uso.
+ * "Añadir desde el móvil": una pequeña página web, solo dentro de tu wifi y protegida con un código,
+ * para pegar enlaces magnet o subir .torrent sin usar el mando. La tele muestra un QR que la abre.
+ * Está encendida mientras superFLIX está abierta, y se apaga a los 15 minutos de salir si no se usa.
  */
 object PhoneServer {
     const val PORT = 8687
     var running by mutableStateOf(false); private set
     var address by mutableStateOf(""); private set
     var code by mutableStateOf(""); private set
-    /** Mostrar la ventana con el QR en la tele. */
-    var showQr by mutableStateOf(false)
-    /** Dirección que lleva el QR: abre la página ya desbloqueada con el código. */
-    val link: String get() = "$address/?k=$code"
+    /** Mostrar la ventana "Manual" (dirección y código) en la tele. */
+    var showManual by mutableStateOf(false)
+    /** Dirección que lleva el QR: corta (menos cuadritos, se lee mejor de lejos) y ya desbloqueada. */
+    val link: String get() = "$address/$code"
     private var server: ServerSocket? = null
     @Volatile private var stopAt = 0L
 
@@ -37,7 +38,7 @@ object PhoneServer {
     fun start() {
         if (running) { bump(); return }
         val ip = localIp() ?: run { address = ""; return }
-        code = (1000..9999).random().toString()
+        if (code.isEmpty()) code = (1000..9999).random().toString()
         address = "http://$ip:$PORT"
         bump()
         try {
@@ -53,14 +54,17 @@ object PhoneServer {
                 }
             }
             thread(isDaemon = true) {
-                while (running) { Thread.sleep(10_000); if (System.currentTimeMillis() > stopAt) stop() }
+                while (running) {
+                    Thread.sleep(10_000)
+                    if (App.visible) bump() else if (System.currentTimeMillis() > stopAt) stop()
+                }
             }
         } catch (e: Exception) { running = false; address = "" }
     }
 
     fun stop() {
         running = false
-        showQr = false
+        showManual = false
         try { server?.close() } catch (_: Exception) { }
         server = null
     }
@@ -110,6 +114,8 @@ object PhoneServer {
 
     private fun route(r: Req): Triple<String, String, String> {
         val ok = "200 OK"
+        // El QR abre http://IP:PUERTO/CÓDIGO: entra directamente
+        if (r.path == "/$code") return Triple("200 OK", "text/html", redirect("/?k=$code"))
         if (r.q("k") != code) return Triple(ok, "text/html", page("Introduce el código que ves en la tele", """
             <form method="get" action="/"><input name="k" inputmode="numeric" placeholder="Código de 4 cifras" autofocus>
             <button>Entrar</button></form>"""))
