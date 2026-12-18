@@ -20,6 +20,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         inst = this
+        com.superflix.app.data.Diag.install(this)
         prefs = Prefs(this)
         if (prefs.saveDir.isBlank()) prefs.chooseSaveDir(Storage.defaultDir(this).absolutePath)
         updater = Updater(this)

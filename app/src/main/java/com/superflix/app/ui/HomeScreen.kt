@@ -107,6 +107,10 @@ fun TorrentsScreen() {
             }
             Spacer(Modifier.height(8.dp))
         }
+        if (com.superflix.app.data.Diag.safeMode && e.items.any { !it.done && it.paused }) {
+            Banner("Como superFLIX se cerró de golpe, he dejado las descargas en pausa. Pulsa «Reanudar» en la que quieras.", C.warn)
+            Spacer(Modifier.height(8.dp))
+        }
         if (!writable) {
             Banner("No se puede escribir en la carpeta de descargas (${App.prefs.saveDir}). Elige otra en Ajustes.", C.live)
             Spacer(Modifier.height(8.dp))

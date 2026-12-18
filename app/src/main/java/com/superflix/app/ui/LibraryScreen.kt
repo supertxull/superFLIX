@@ -112,6 +112,12 @@ fun LibraryScreen() {
             )
         }
         Spacer(Modifier.height(12.dp))
+        if (com.superflix.app.data.Diag.crashed) {
+            Banner("superFLIX se cerró de golpe la última vez. Para que pueda arreglarlo: en Torrents escanea el QR con el móvil, abre «Informe del último cierre», cópialo y pégamelo en el chat.", C.live) {
+                Btn(null, "Entendido", { com.superflix.app.data.Diag.crashed = false })
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (Library.needsPermission) {
             Banner("Falta el permiso «Acceso a todos los archivos»: sin él no se puede ver tu disco duro.") {
                 Btn(null, "Conceder", { if (!Storage.requestAllFiles(ctx)) Nav.tab(Screen.Settings) })

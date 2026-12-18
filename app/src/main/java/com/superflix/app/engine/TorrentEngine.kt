@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.superflix.app.App
+import com.superflix.app.data.Diag
 import com.superflix.app.data.Download
 import com.superflix.app.data.Fmt
 import com.superflix.app.data.Live
@@ -82,6 +83,7 @@ class TorrentEngine(private val ctx: Context) {
     fun start() {
         exec.execute {
             try {
+                Diag.step("Motor: arrancando libtorrent")
                 val sp = SettingsPack()
                     .uploadRateLimit(App.prefs.upKBps * 1024)
                     .downloadRateLimit(App.prefs.downKBps * 1024)
@@ -95,7 +97,14 @@ class TorrentEngine(private val ctx: Context) {
                 s.addListener(listener)
                 s.start(params)
                 sm = s
-                val saved = loadSaved()
+                Diag.step("Motor: libtorrent en marcha")
+                var saved = loadSaved()
+                // Modo seguro: si la app se cerró de golpe, las descargas pendientes se quedan en pausa
+                if (Diag.safeMode) {
+                    saved = saved.map { if (!it.done && !it.paused) it.copy(paused = true).also { d -> persist(d) } else it }
+                    Diag.step("Modo seguro: descargas pausadas")
+                }
+                Diag.step("Motor: ${saved.size} descargas guardadas, ${saved.count { !it.done && !it.paused }} activas")
                 ui {
                     items.clear(); items.addAll(saved)
                     started = true
@@ -104,6 +113,7 @@ class TorrentEngine(private val ctx: Context) {
                 saved.filter { !it.done }.forEach { addToSession(it) }
                 thread(name = "superflix-poll", isDaemon = true) { pollLoop() }
             } catch (e: Throwable) {
+                Diag.step("Motor: ERROR al arrancar: $e")
                 Log.e(TAG, "No arranca el motor", e)
                 ui { com.superflix.app.ui.Toast.show("No se pudo iniciar el motor torrent: ${e.message}") }
             }
@@ -173,7 +183,9 @@ class TorrentEngine(private val ctx: Context) {
             if (s == null) { setPending(id) { it.copy(state = PState.ERROR, error = "El motor torrent no está listo") }; return@thread }
             if (vpnBlocked) { setPending(id) { it.copy(state = PState.ERROR, error = "No hay VPN activa y tienes marcado «Solo con VPN»") }; return@thread }
             try {
+                Diag.step("Magnet: buscando la lista de archivos")
                 val bytes = s.fetchMagnet(uri, 180, tmp)
+                Diag.step("Magnet: ${if (bytes == null) "sin respuesta" else "lista recibida (${bytes.size} bytes)"}")
                 if (bytes == null) {
                     setPending(id) { it.copy(state = PState.ERROR, error = "No se encontró a nadie que comparta este enlace (en 3 minutos). Prueba más tarde.") }
                 } else ready(id, bytes)
@@ -232,6 +244,7 @@ class TorrentEngine(private val ctx: Context) {
         exec.execute {
             val s = sm ?: return@execute
             try {
+                Diag.step("Añadir a libtorrent: «${d.name}» → ${d.saveDir} (pausada=${d.paused || vpnBlocked})")
                 val ti = TorrentInfo(torrentFile(d.hash))
                 known[d.hash] = d.paused
                 val prios = Array(ti.numFiles()) { Priority.IGNORE }
@@ -239,7 +252,9 @@ class TorrentEngine(private val ctx: Context) {
                 val rf = resumeFile(d.hash).takeIf { it.exists() && it.length() > 0 }
                 File(d.saveDir).mkdirs()
                 val flags = if (d.paused || vpnBlocked) TorrentFlags.PAUSED else torrent_flags_t()
+                Diag.step("Añadir: ${ti.numFiles()} archivos, ${d.files.count { it.selected }} elegidos, reanudación=${rf != null}")
                 s.download(ti, File(d.saveDir), rf, prios, null, flags)
+                Diag.step("Añadir: libtorrent la ha aceptado")
             } catch (e: Throwable) {
                 Log.e(TAG, "No se pudo añadir ${d.name}", e)
                 ui { live[d.hash] = Live(state = "Error", error = "No se pudo añadir: ${e.message}") }
@@ -260,6 +275,7 @@ class TorrentEngine(private val ctx: Context) {
     }
 
     fun resume(hash: String) {
+        Diag.step("Reanudar ${find(hash)?.name}")
         update(hash) { it.copy(paused = false) }
         known[hash] = false
         exec.execute {
@@ -320,6 +336,7 @@ class TorrentEngine(private val ctx: Context) {
             try {
                 when (alert.type()) {
                     AlertType.ADD_TORRENT -> {
+                        Diag.step("Aviso de libtorrent: torrent añadido")
                         val h = (alert as TorrentAlert<*>).handle()
                         val hash = h.infoHash().toHex()
                         val paused = known[hash] ?: return
@@ -343,11 +360,13 @@ class TorrentEngine(private val ctx: Context) {
                     }
                     AlertType.FILE_ERROR -> {
                         val a = alert as FileErrorAlert
+                        Diag.step("Aviso: error de archivo ${a.error().message} ${a.filename()}")
                         val hash = a.handle().infoHash().toHex()
                         if (handles.containsKey(hash)) ui { live[hash] = (live[hash] ?: Live()).copy(error = explain(a.error().message, a.filename())) }
                     }
                     AlertType.TORRENT_ERROR -> {
                         val a = alert as TorrentErrorAlert
+                        Diag.step("Aviso: error del torrent ${a.error().message}")
                         val hash = a.handle().infoHash().toHex()
                         if (handles.containsKey(hash)) ui { live[hash] = (live[hash] ?: Live()).copy(error = explain(a.error().message, a.filename())) }
                     }
@@ -386,6 +405,8 @@ class TorrentEngine(private val ctx: Context) {
     }
 
     // ---------------------------------------------------------------- bucle de estado
+
+    private val lastState = HashMap<String, String>()
 
     private fun pollLoop() {
         var tick = 0L
@@ -428,6 +449,7 @@ class TorrentEngine(private val ctx: Context) {
                         }
                     }
                     val eta = if (dr > 0) (wanted - doneB) / dr else -1
+                    if (lastState[hash] != state) { lastState[hash] = state; Diag.step("Estado «${d?.name}»: $state · ${(prog * 100).toInt()} %") }
                     snapshot[hash] = Live(prog, doneB, wanted, dr, ur, st.numPeers(), st.numSeeds(), state, err ?: live[hash]?.error?.takeIf { d?.paused == true }, eta)
 
                     // Punto de reanudación cada minuto (por si se va la luz)

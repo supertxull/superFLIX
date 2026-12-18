@@ -166,6 +166,14 @@ object PhoneServer {
                     Triple(ok, "text/html", page("Clave guardada ✓", "<p>La tele ya está buscando las carátulas.</p><p><a href=\"/?k=$k\">Volver</a></p>"))
                 }
             }
+            "/informe" -> {
+                val rep = com.superflix.app.data.Diag.report()
+                Triple(ok, "text/html", page("Informe del último cierre", if (rep.isEmpty()) "<p>No hay ningún informe: la app no se ha cerrado de golpe.</p><p><a href=\"/?k=$k\">Volver</a></p>" else """
+                    <p class=s>Pulsa «Copiar» y pégalo en el chat con Claude.</p>
+                    <button onclick="var t=document.getElementById('r');t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand('copy')}catch(e){};this.textContent=ok?'Copiado ✓':'Mantén pulsado el texto y elige Copiar'">Copiar</button>
+                    <textarea id="r" readonly rows="22" style="width:100%;box-sizing:border-box;margin-top:12px;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:10px;font:12px monospace">${esc(rep)}</textarea>
+                    <p><a href="/?k=$k">Volver</a></p>"""))
+            }
             "/x" -> { e.cancelPending(r.q("id")?.toIntOrNull() ?: -1); Triple(ok, "text/html", redirect("/?k=$k")) }
             "/act" -> {
                 val hash = r.q("h").orEmpty()
@@ -195,6 +203,7 @@ object PhoneServer {
         <label>…o sube un archivo .torrent</label>
         <input type="file" accept=".torrent,application/x-bittorrent" id="file">
         </form>
+        ${if (com.superflix.app.data.Diag.reportFile.exists()) "<div class=c><b>⚠ superFLIX se cerró de golpe</b><p class=s><a href=\"/informe?k=$k\">Informe del último cierre →</a></p></div>" else ""}
         <h2>Descargas</h2><div id="st">${status(k)}</div>
         <h2>Carátulas (TMDB)</h2>
         <p class=s>${if (App.prefs.tmdbKey.isBlank()) "Sin clave todavía." else "✓ Clave guardada (…${App.prefs.tmdbKey.takeLast(4)}). Puedes cambiarla."}</p>

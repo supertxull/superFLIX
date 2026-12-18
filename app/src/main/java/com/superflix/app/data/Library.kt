@@ -94,6 +94,7 @@ object Library {
 
     private fun doScan(ctx: Context): List<LibItem> {
         needsPermission = !Storage.hasAllFiles()
+        Diag.step("Biblioteca: empezando a buscar vídeos")
         val videos = mutableListOf<File>()
         val posters = HashMap<String, File>()          // carpeta -> poster.jpg/folder.jpg/cover.jpg
         val namedPosters = HashMap<String, File>()     // carpeta/nombre -> nombre-poster.jpg
@@ -120,7 +121,8 @@ object Library {
                 }
             }
         }
-        roots(ctx).forEach { walk(it, 0) }
+        roots(ctx).forEach { Diag.step("Biblioteca: recorriendo ${it.path}"); walk(it, 0) }
+        Diag.step("Biblioteca: ${videos.size} vídeos encontrados")
 
         // ¿Qué rutas son descargas de superFLIX?
         val downloaded = HashSet<String>()
