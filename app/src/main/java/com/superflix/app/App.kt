@@ -21,7 +21,7 @@ class App : Application() {
         super.onCreate()
         inst = this
         prefs = Prefs(this)
-        if (prefs.saveDir.isBlank()) prefs.setSaveDir(Storage.defaultDir(this).absolutePath)
+        if (prefs.saveDir.isBlank()) prefs.chooseSaveDir(Storage.defaultDir(this).absolutePath)
         updater = Updater(this)
         TorrentService.channels(this)
         engine = TorrentEngine(this)

@@ -168,7 +168,7 @@ fun FolderScreen() {
             Toast.show(if (!Storage.hasAllFiles()) "No se puede escribir aquí: falta el permiso «Acceso a todos los archivos»" else "No se puede escribir aquí (¿disco de solo lectura?)")
             return
         }
-        App.prefs.setSaveDir(d.absolutePath)
+        App.prefs.chooseSaveDir(d.absolutePath)
         Toast.show(if (Storage.isFat32(ctx, d)) "Carpeta elegida. Ojo: disco FAT32 (máx. 4 GB por archivo)" else "Carpeta elegida")
         Nav.back()
     }

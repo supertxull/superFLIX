@@ -11,7 +11,7 @@ class Prefs(ctx: Context) {
 
     var saveDir by mutableStateOf(sp.getString("saveDir", "") ?: "")
         private set
-    fun setSaveDir(v: String) { saveDir = v; sp.edit().putString("saveDir", v).apply() }
+    fun chooseSaveDir(v: String) { saveDir = v; sp.edit().putString("saveDir", v).apply() }
 
     /** Límite de subida en KB/s (por defecto 100). */
     var upKBps by mutableIntStateOf(sp.getInt("upKBps", 100))
