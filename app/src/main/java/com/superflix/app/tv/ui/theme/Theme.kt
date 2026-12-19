@@ -1,6 +1,5 @@
 package com.superflix.app.tv.ui.theme
 
-import com.superflix.app.R
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
