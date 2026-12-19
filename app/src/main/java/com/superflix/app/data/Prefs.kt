@@ -13,6 +13,16 @@ class Prefs(ctx: Context) {
         private set
     fun chooseSaveDir(v: String) { saveDir = v; sp.edit().putString("saveDir", v).apply() }
 
+    /** Carpeta de música y fotos (vacía = los discos USB). */
+    var musicDir by mutableStateOf(sp.getString("musicDir", "") ?: "")
+        private set
+    fun chooseMusicDir(v: String) { musicDir = v; sp.edit().putString("musicDir", v).apply() }
+
+    /** Por defecto: descargar en la memoria interna y al terminar pasarlo al disco. */
+    var stagedDefault by mutableStateOf(sp.getBoolean("staged", true))
+        private set
+    fun setStaged(v: Boolean) { stagedDefault = v; sp.edit().putBoolean("staged", v).apply() }
+
     /** Límite de subida en KB/s (por defecto 100). */
     var upKBps by mutableIntStateOf(sp.getInt("upKBps", 100))
         private set

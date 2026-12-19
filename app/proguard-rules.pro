@@ -2,3 +2,6 @@
 -keep class com.superflix.app.** { *; }
 -keep class org.libtorrent4j.** { *; }
 -dontwarn org.libtorrent4j.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

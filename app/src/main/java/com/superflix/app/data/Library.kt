@@ -82,11 +82,10 @@ object Library {
     }
 
     private fun roots(ctx: Context): List<File> {
+        // Solo la carpeta de Ajustes y, por si no hay disco, Descargas/superFLIX: así se lee mucho más rápido
         val r = linkedSetOf<File>()
-        Storage.volumes(ctx).filter { it.removable && !it.ownFolder }.forEach { r += it.root }
-        // Carpeta de descargas (puede estar en la memoria interna o en la carpeta propia del USB)
         r += File(App.prefs.saveDir)
-        r += File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES).path)
+        r += Storage.fallbackDir(ctx)
         return r.filter { it.exists() }
             // Si una raíz está dentro de otra, basta con la de fuera
             .let { l -> l.filter { a -> l.none { b -> b != a && a.path.startsWith(b.path.trimEnd('/') + "/") } } }

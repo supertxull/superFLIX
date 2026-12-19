@@ -110,7 +110,8 @@ class TorrentEngine(private val ctx: Context) {
                     started = true
                 }
                 main.post { TorrentService.ensure(ctx) }
-                saved.filter { !it.done }.forEach { addToSession(it) }
+                saved.filter { !it.done && !it.moving }.forEach { addToSession(it) }
+                main.post { saved.filter { it.moving }.forEach { moveToDisk(it.hash) } }
                 thread(name = "superflix-poll", isDaemon = true) { pollLoop() }
             } catch (e: Throwable) {
                 Diag.step("Motor: ERROR al arrancar: $e")
@@ -222,16 +223,31 @@ class TorrentEngine(private val ctx: Context) {
     fun cancelPending(id: Int) = ui { pending.removeAll { it.id == id } }
 
     /** Confirmar: empieza la descarga con los archivos elegidos. */
-    fun confirm(id: Int, selected: Set<Int>, autoPlay: Boolean, saveDir: String): String? {
+    /**
+     * Empieza la descarga. Si [direct] es false, se baja en la memoria interna y al terminar se pasa a la
+     * carpeta de la biblioteca (el disco solo trabaja al final). Si no cabe dentro, se baja directa al disco.
+     */
+    fun confirm(id: Int, selected: Set<Int>, autoPlay: Boolean, direct: Boolean): String? {
         val p = pending.firstOrNull { it.id == id } ?: return "Ya no está pendiente"
         val bytes = p.bytes ?: return "Aún no hay lista de archivos"
         if (selected.isEmpty()) return "Elige al menos un archivo"
         if (items.any { it.hash == p.hash }) { cancelPending(id); return "Esta descarga ya está en la lista" }
+        val files = p.files.map { it.copy(selected = it.index in selected) }
+        val wanted = files.filter { it.selected }.sumOf { it.size }
+        val finalDir = Storage.libraryDir(ctx)
+        val staging = Storage.stagingDir(ctx)
+        var useStaging = !direct && !Storage.isInternal(finalDir)
+        if (useStaging && Storage.free(staging) < wanted + 1024L * 1024 * 1024) {
+            useStaging = false
+            com.superflix.app.ui.Toast.show("No cabe en la memoria interna: se descarga directamente en el disco")
+        }
         val d = Download(
-            hash = p.hash, name = p.name.ifBlank { p.label }, saveDir = saveDir,
-            files = p.files.map { it.copy(selected = it.index in selected) },
-            autoPlay = autoPlay, done = false, paused = false, addedAt = System.currentTimeMillis(),
+            hash = p.hash, name = p.name.ifBlank { p.label }, saveDir = (if (useStaging) staging else finalDir).absolutePath,
+            files = files, autoPlay = autoPlay, done = false, paused = false, addedAt = System.currentTimeMillis(),
+            finalDir = if (useStaging) finalDir.absolutePath else "",
         )
+        Diag.step("Nueva descarga «${d.name}»: ${if (useStaging) "memoria interna → ${d.finalDir}" else "directa a ${d.saveDir}"}")
+        val saveDir = d.saveDir
         try { File(saveDir).mkdirs(); torrentFile(d.hash).writeBytes(bytes) } catch (e: Exception) { return "No se pudo guardar: ${e.message}" }
         persist(d)
         ui { items.add(0, d); pending.removeAll { it.id == id } }
@@ -325,7 +341,7 @@ class TorrentEngine(private val ctx: Context) {
         if (hs.isNotEmpty()) Thread.sleep(minOf(3000L, 400L * hs.size + 500))
     }
 
-    fun hasActive(): Boolean = items.any { !it.done && !it.paused }
+    fun hasActive(): Boolean = items.any { (!it.done && !it.paused) || it.moving }
 
     // ---------------------------------------------------------------- avisos de libtorrent
 
@@ -401,12 +417,75 @@ class TorrentEngine(private val ctx: Context) {
         // Dejar de compartir: se quita de la sesión, los archivos se quedan.
         try { if (h != null && h.isValid) sm?.remove(h) } catch (_: Throwable) { }
         resumeFile(hash).delete()
+        if (d0.finalDir.isNotBlank() && d0.finalDir != d0.saveDir) { main.post { moveToDisk(hash) }; return }
         main.post {
             val d = update(hash) { it.copy(done = true, doneAt = System.currentTimeMillis()) } ?: return@post
             live[hash] = Live(progress = 1f, doneBytes = d.wanted, wantedBytes = d.wanted, state = "Terminada")
             App.onFinished(d)
         }
     }
+
+    // ---------------------------------------------------------------- pasar al disco
+
+    /** Copia lo descargado de la memoria interna a la carpeta de la biblioteca, con su progreso. */
+    private fun moveToDisk(hash: String) {
+        val d = update(hash) { it.copy(moving = true) } ?: return
+        live[hash] = Live(progress = 0f, wantedBytes = d.wanted, state = "Pasando al disco…")
+        TorrentService.ensure(ctx)
+        thread(name = "superflix-mover", isDaemon = true) {
+            val src = File(d.saveDir); val dst = File(d.finalDir)
+            val list = d.files.filter { it.selected }
+            val total = list.sumOf { it.size }.coerceAtLeast(1)
+            var copied = 0L
+            var error: String? = null
+            Diag.step("Pasando «${d.name}» al disco: ${dst.path}")
+            val buf = ByteArray(1 shl 20)
+            var lastUi = 0L
+            for (f in list) {
+                val a = File(src, f.path); val b = File(dst, f.path)
+                if (!a.exists()) { if (b.exists()) { copied += f.size; continue }; error = "Falta ${f.name}"; break }
+                try {
+                    b.parentFile?.mkdirs()
+                    if (!a.renameTo(b)) {
+                        val tmp = File(b.path + ".superflix-tmp")
+                        a.inputStream().use { i -> tmp.outputStream().use { o ->
+                            while (true) {
+                                val n = i.read(buf); if (n < 0) break
+                                o.write(buf, 0, n); copied += n
+                                val now = System.currentTimeMillis()
+                                if (now - lastUi > 700) {
+                                    lastUi = now
+                                    val pr = copied.toFloat() / total
+                                    ui { live[hash] = Live(progress = pr, doneBytes = copied, wantedBytes = total, state = "Pasando al disco… ${(pr * 100).toInt()} %") }
+                                }
+                            }
+                            o.fd.sync()
+                        } }
+                        if (b.exists()) b.delete()
+                        if (!tmp.renameTo(b)) throw java.io.IOException("no se pudo renombrar")
+                        a.delete()
+                    } else copied += f.size
+                } catch (e: Exception) { error = e.message ?: "error"; break }
+            }
+            // Borrar lo que quede de esta descarga en la memoria interna (solo dentro de la carpeta de descargas)
+            if (error == null) {
+                val tops = d.files.map { it.path.substringBefore('/') }.toSet()
+                tops.forEach { t -> val x = File(src, t); if (x.canonicalPath.startsWith(src.canonicalPath + "/")) x.deleteRecursively() }
+            }
+            main.post {
+                val fin = if (error == null) update(hash) { it.copy(saveDir = d.finalDir, finalDir = "", moving = false, done = true, doneAt = System.currentTimeMillis()) }
+                else update(hash) { it.copy(finalDir = "", moving = false, done = true, doneAt = System.currentTimeMillis()) }
+                Diag.step(if (error == null) "Pasada al disco «${d.name}»" else "No se pudo pasar al disco «${d.name}»: $error")
+                if (fin != null) {
+                    live[hash] = Live(progress = 1f, doneBytes = fin.wanted, wantedBytes = fin.wanted, state = "Terminada",
+                        error = error?.let { "No se pudo pasar al disco ($it): sigue en la memoria interna" })
+                    App.onFinished(fin)
+                }
+            }
+        }
+    }
+
+    fun hasMoving(): Boolean = items.any { it.moving }
 
     // ---------------------------------------------------------------- bucle de estado
 

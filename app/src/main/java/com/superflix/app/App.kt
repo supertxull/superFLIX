@@ -16,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader(): coil.ImageLoader = com.superflix.app.tv.TvInit.imageLoader(this)
+
     override fun onCreate() {
         super.onCreate()
         inst = this
@@ -24,6 +26,8 @@ class App : Application() {
         prefs = Prefs(this)
         if (prefs.saveDir.isBlank()) prefs.chooseSaveDir(Storage.defaultDir(this).absolutePath)
         updater = Updater(this)
+        // La parte de TV (antes superTV): canales, radio, música y fotos, reproductor
+        com.superflix.app.tv.TvInit.init(this)
         TorrentService.channels(this)
         engine = TorrentEngine(this)
         engine.start()

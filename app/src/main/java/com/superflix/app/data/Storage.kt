@@ -71,6 +71,24 @@ object Storage {
         return out
     }
 
+    /** Descargas/superFLIX en la memoria interna: donde va todo si no hay disco. */
+    fun fallbackDir(ctx: Context): File =
+        if (hasAllFiles()) File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "superFLIX")
+        else File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "superFLIX")
+
+    /** Carpeta de la biblioteca (Ajustes); si su disco no está conectado o no se puede escribir, Descargas/superFLIX. */
+    fun libraryDir(ctx: Context): File {
+        val d = File(com.superflix.app.App.prefs.saveDir)
+        val root = volumes(ctx).firstOrNull { d.path.startsWith(it.root.path) }
+        return if (root != null && root.root.exists() && canWrite(d)) d else fallbackDir(ctx)
+    }
+
+    /** Dónde se descargan los torrents antes de pasarlos al disco (memoria interna, carpeta propia de la app). */
+    fun stagingDir(ctx: Context): File = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "descargando").apply { mkdirs() }
+
+    /** ¿Está esta carpeta en la memoria interna? */
+    fun isInternal(dir: File): Boolean = dir.path.startsWith(Environment.getExternalStorageDirectory().path) || dir.path.startsWith("/data/")
+
     /** Carpeta por defecto: Descargas/superFLIX si hay permiso; si no, la carpeta propia de la app. */
     fun defaultDir(ctx: Context): File =
         if (hasAllFiles()) File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "superFLIX")

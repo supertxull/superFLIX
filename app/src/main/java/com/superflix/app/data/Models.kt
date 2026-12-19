@@ -20,6 +20,10 @@ data class Download(
     val paused: Boolean,
     val addedAt: Long,
     val doneAt: Long = 0,
+    /** Si no está vacía: se descarga en la memoria interna y al terminar se pasa aquí. */
+    val finalDir: String = "",
+    /** Se está pasando al disco. */
+    val moving: Boolean = false,
 ) {
     val wanted: Long get() = files.filter { it.selected }.sumOf { it.size }
     /** Vídeos elegidos, del más grande al más pequeño (el primero es la película). */
@@ -28,7 +32,7 @@ data class Download(
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("hash", hash); put("name", name); put("saveDir", saveDir); put("autoPlay", autoPlay)
-        put("done", done); put("paused", paused); put("addedAt", addedAt); put("doneAt", doneAt)
+        put("done", done); put("paused", paused); put("addedAt", addedAt); put("doneAt", doneAt); put("finalDir", finalDir); put("moving", moving)
         put("files", JSONArray().apply {
             files.forEach { put(JSONObject().put("i", it.index).put("p", it.path).put("s", it.size).put("sel", it.selected)) }
         })
@@ -42,7 +46,7 @@ data class Download(
             return Download(
                 o.getString("hash"), o.getString("name"), o.getString("saveDir"), files,
                 o.optBoolean("autoPlay"), o.optBoolean("done"), o.optBoolean("paused"),
-                o.optLong("addedAt"), o.optLong("doneAt"),
+                o.optLong("addedAt"), o.optLong("doneAt"), o.optString("finalDir"), o.optBoolean("moving"),
             )
         }
     }

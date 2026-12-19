@@ -57,36 +57,20 @@ import kotlin.math.abs
 
 enum class Tab { LIBRARY, TORRENTS, SETTINGS }
 
-/** Cabecera común: logo y pestañas Biblioteca · Torrents · Ajustes. */
+/** Cabecera de sección (el menú lateral está a la izquierda). */
 @Composable
 fun TopBar(current: Tab, focus: FocusRequester? = null, trailing: @Composable () -> Unit = {}) {
-    val active = App.engine.items.count { !it.done && !it.paused } + App.engine.pending.size
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Logo()
-        Spacer(Modifier.width(22.dp))
-        TabBtn("Biblioteca", current == Tab.LIBRARY, if (current == Tab.LIBRARY) focus else null) { Nav.tab(Screen.Home) }
-        Spacer(Modifier.width(6.dp))
-        TabBtn(if (active > 0) "Torrents  ·  $active" else "Torrents", current == Tab.TORRENTS, if (current == Tab.TORRENTS) focus else null) { Nav.tab(Screen.Torrents) }
-        Spacer(Modifier.width(6.dp))
-        TabBtn("Ajustes", current == Tab.SETTINGS, if (current == Tab.SETTINGS) focus else null) { Nav.tab(Screen.Settings) }
-        Spacer(Modifier.width(14.dp))
+        if (current != Tab.SETTINGS) {
+            Text(when (current) { Tab.LIBRARY -> "Biblioteca"; Tab.TORRENTS -> "Torrents"; else -> "" }, style = T.h1)
+            Spacer(Modifier.width(18.dp))
+        }
         trailing()
     }
+    @Suppress("UNUSED_VARIABLE") val unused = focus
 }
 
-@Composable
-private fun TabBtn(label: String, selected: Boolean, focus: FocusRequester?, onClick: () -> Unit) {
-    TvCard(
-        onClick = onClick, modifier = Modifier.height(42.dp), shape = RoundedCornerShape(21.dp), focusScale = 1.05f, glow = false,
-        bg = if (selected) C.accent.copy(alpha = 0.22f) else Color.Transparent, focusedBg = C.accent, focusRequester = focus,
-    ) { f ->
-        Box(Modifier.fillMaxHeight().padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-            Text(label, style = T.title.copy(color = if (f) C.bg else if (selected) C.text else C.muted, fontSize = 15.sp))
-        }
-    }
-}
-
-private enum class Filter(val label: String) { ALL("Todo"), MOVIES("Películas"), SHOWS("Series"), DISK("Mi disco"), DOWNLOADED("Descargado") }
+private enum class Filter(val label: String) { ALL("Todo"), MOVIES("Películas"), SHOWS("Series"), MUSIC("Música"), PHOTOS("Fotos"), DOWNLOADED("Descargado") }
 
 @Composable
 fun LibraryScreen() {
@@ -138,8 +122,13 @@ fun LibraryScreen() {
             Filter.ALL -> all
             Filter.MOVIES -> all.filter { it.kind == Kind.MOVIE }
             Filter.SHOWS -> all.filter { it.kind == Kind.SHOW }
-            Filter.DISK -> all.filter { it.source == Source.DISK }
+            Filter.MUSIC, Filter.PHOTOS -> emptyList()
             Filter.DOWNLOADED -> all.filter { it.source == Source.DOWNLOADED }
+        }
+        if (filter == Filter.MUSIC || filter == Filter.PHOTOS) {
+            // Música y fotos: la carpeta de Ajustes › Carpetas › Música y fotos (lo de superTV)
+            com.superflix.app.tv.ui.theme.SuperTheme { com.superflix.app.tv.ui.screens.LibraryScreen(if (filter == Filter.MUSIC) 2 else 3) }
+            return@Column
         }
         if (all.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

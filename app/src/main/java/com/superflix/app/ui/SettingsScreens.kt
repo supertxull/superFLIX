@@ -49,6 +49,7 @@ import com.superflix.app.App
 import com.superflix.app.BuildConfig
 import com.superflix.app.data.Fmt
 import com.superflix.app.data.Storage
+import com.superflix.app.data.Library
 import com.superflix.app.data.Vpn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -86,20 +87,33 @@ fun SettingsScreen() {
     val dir = File(prefs.saveDir)
     val fs = remember(prefs.saveDir, tick) { Storage.fsType(ctx, dir) }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 60.dp), contentPadding = PaddingValues(vertical = 30.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp)) {
         item {
             TopBar(Tab.SETTINGS, first)
         }
         item {
-            Section("Carpeta de descargas")
-            Text(prefs.saveDir, style = T.title)
-            Text("Libre: ${Fmt.size(Storage.free(dir))} · Disco: ${Storage.fsLabel(fs)}", style = T.small)
+            Section("Carpetas")
+            Text("Películas y series (y destino de las descargas)", style = T.title)
+            Text("${prefs.saveDir} · libre ${Fmt.size(Storage.free(dir))} · ${Storage.fsLabel(fs)}", style = T.small)
             if (fs != null && Storage.fsLabel(fs) == "FAT32") {
                 Spacer(Modifier.height(6.dp))
                 Banner("FAT32: no admite archivos de más de 4 GB. Para películas grandes usa un disco en NTFS o exFAT.")
             }
+            Spacer(Modifier.height(6.dp))
+            Btn(Icons.Rounded.Folder, "Cambiar", { Nav.go(Screen.Folder("save")) })
+            Spacer(Modifier.height(12.dp))
+            Text("Música y fotos", style = T.title)
+            Text(prefs.musicDir.ifBlank { "Sin elegir: se usan los discos USB enteros" }, style = T.small)
+            Spacer(Modifier.height(6.dp))
+            Btn(Icons.Rounded.Folder, "Cambiar", { Nav.go(Screen.Folder("music")) })
             Spacer(Modifier.height(8.dp))
-            Btn(Icons.Rounded.Folder, "Cambiar carpeta", { Nav.go(Screen.Folder) })
+            Text("Sin disco conectado, las descargas van a ${Storage.fallbackDir(ctx).path}.", style = T.small)
+        }
+        item {
+            Section("Descargas", "Se puede cambiar en cada descarga.")
+            Choice(prefs.stagedDefault, "Memoria interna y luego al disco", "Recomendado · el disco solo trabaja al final", { prefs.setStaged(true) }, Modifier.width(460.dp))
+            Spacer(Modifier.height(6.dp))
+            Choice(!prefs.stagedDefault, "Directo al disco duro", "Para descargas muy grandes o muchos archivos", { prefs.setStaged(false) }, Modifier.width(460.dp))
         }
         item { TmdbSection() }
         item {
@@ -152,7 +166,7 @@ private fun Choices(values: List<Int>, current: Int, label: (Int) -> String, onP
 
 /** Explorador de carpetas manejable con el mando. */
 @Composable
-fun FolderScreen() {
+fun FolderScreen(target: String = "save") {
     val ctx = LocalContext.current
     var cur by remember { mutableStateOf<File?>(null) } // null = lista de discos
     val vols = remember { Storage.volumes(ctx) }
@@ -163,12 +177,19 @@ fun FolderScreen() {
     val root = cur?.let { c -> vols.filter { c.path.startsWith(it.root.path) }.maxByOrNull { it.root.path.length } }
 
     fun choose(d: File) {
-        if (!Storage.canWrite(d)) {
+        if (target != "music" && !Storage.canWrite(d)) {
             Toast.show(if (!Storage.hasAllFiles()) "No se puede escribir aquí: falta el permiso «Acceso a todos los archivos»" else "No se puede escribir aquí (¿disco de solo lectura?)")
             return
         }
-        App.prefs.chooseSaveDir(d.absolutePath)
-        Toast.show(if (Storage.isFat32(ctx, d)) "Carpeta elegida. Ojo: disco FAT32 (máx. 4 GB por archivo)" else "Carpeta elegida")
+        if (target == "music") {
+            App.prefs.chooseMusicDir(d.absolutePath)
+            Toast.show("Carpeta de música y fotos elegida")
+            com.superflix.app.tv.App.scope.launch { com.superflix.app.tv.App.library.scan() }
+        } else {
+            App.prefs.chooseSaveDir(d.absolutePath)
+            Toast.show(if (Storage.isFat32(ctx, d)) "Carpeta elegida. Ojo: disco FAT32 (máx. 4 GB por archivo)" else "Carpeta elegida")
+            Library.scan(ctx)
+        }
         Nav.back()
     }
 
@@ -177,7 +198,7 @@ fun FolderScreen() {
             Btn(Icons.Rounded.ArrowBack, "", { Nav.back() })
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("Elegir carpeta", style = T.h1)
+                Text(if (target == "music") "Carpeta de música y fotos" else "Carpeta de películas y series", style = T.h1)
                 Text(cur?.absolutePath ?: "Elige un disco", style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

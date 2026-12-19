@@ -149,6 +149,11 @@ private fun PickReady(id: Int, ctx: Context) {
     val fat = remember(App.prefs.saveDir) { Storage.isFat32(ctx, dir) }
     val tooBig = fat && p.files.any { it.index in sel && it.size > Storage.FAT_LIMIT }
     val startBtn = remember { FocusRequester() }
+    var direct by remember(id) { mutableStateOf(!App.prefs.stagedDefault) }
+    val ctxL = LocalContext.current
+    val lib = remember { Storage.libraryDir(ctxL) }
+    val internalFree = remember { Storage.free(Storage.stagingDir(ctxL)) }
+    val fits = internalFree > total + 1024L * 1024 * 1024
 
     Row(Modifier.fillMaxSize()) {
         // Lista de archivos
@@ -170,20 +175,21 @@ private fun PickReady(id: Int, ctx: Context) {
         }
         Spacer(Modifier.width(24.dp))
         // Resumen y botón de empezar
-        Column(Modifier.width(330.dp)) {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.panel).padding(16.dp)) {
+        Column(Modifier.width(380.dp)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.panel).padding(14.dp)) {
                 Column {
-                    Text("${sel.size} de ${p.files.size} archivos", style = T.title)
-                    Text("Tamaño: ${Fmt.size(total)}", style = T.body)
-                    Text("Libre en destino: ${Fmt.size(free)}", style = T.body.copy(color = if (free in 1 until total) C.live else C.muted))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Se guardará en:", style = T.small)
-                    Text(App.prefs.saveDir, style = T.small.copy(color = C.text), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text("${sel.size} de ${p.files.size} archivos · ${Fmt.size(total)}", style = T.title)
+                    Text("Memoria interna: ${Fmt.size(internalFree)} libres · Disco: ${Fmt.size(free)} libres", style = T.small)
+                    Text("Destino: ${lib.path}", style = T.small.copy(color = C.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Btn(Icons.Rounded.Folder, "Cambiar carpeta", { Nav.go(Screen.Folder) })
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("¿Dónde se descarga?", style = T.title)
+            Spacer(Modifier.height(6.dp))
+            Choice(!direct, "Memoria interna y luego al disco", if (fits) "Recomendado · el disco solo trabaja al final" else "No cabe en la memoria interna", { direct = false }, enabled = fits)
+            Spacer(Modifier.height(6.dp))
+            Choice(direct || !fits, "Directo al disco duro", "Para descargas muy grandes o muchos archivos", { direct = true })
+            Spacer(Modifier.height(8.dp))
             if (tooBig) {
                 Banner("El disco es FAT32 y hay archivos de más de 4 GB: fallarán. Elige otra carpeta o desmárcalos.", C.live)
                 Spacer(Modifier.height(10.dp))
@@ -191,7 +197,7 @@ private fun PickReady(id: Int, ctx: Context) {
             Check(auto, "Reproducir al terminar", { auto = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Btn(Icons.Rounded.Download, "Descargar", {
-                val err = e.confirm(id, sel, auto, App.prefs.saveDir)
+                val err = e.confirm(id, sel, auto, direct || !fits)
                 if (err != null) Toast.show(err) else { Toast.show("Descarga añadida"); Nav.back() }
             }, accent = true, enabled = sel.isNotEmpty(), focusRequester = startBtn)
             Spacer(Modifier.height(8.dp))

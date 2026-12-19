@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -205,6 +207,25 @@ fun dpadEscape(): Modifier {
             KeyEvent.KEYCODE_DPAD_DOWN -> { fm.moveFocus(FocusDirection.Down); true }
             KeyEvent.KEYCODE_DPAD_UP -> { fm.moveFocus(FocusDirection.Up); true }
             else -> false
+        }
+    }
+}
+
+/** Opción excluyente (botón de radio) manejable con el mando. */
+@Composable
+fun Choice(selected: Boolean, label: String, sub: String?, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true) {
+    TvCard(
+        onClick = onClick, modifier = modifier.height(if (sub != null) 54.dp else 42.dp), enabled = enabled,
+        shape = RoundedCornerShape(12.dp), focusScale = 1.02f, glow = false, bg = if (selected) C.accent.copy(alpha = 0.14f) else C.panel, focusedBg = C.raised,
+    ) { _ ->
+        Row(Modifier.fillMaxHeight().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked, null,
+                tint = if (selected) C.accent else C.muted, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            androidx.compose.foundation.layout.Column {
+                Text(label, style = T.title.copy(fontSize = 14.sp), maxLines = 1)
+                if (sub != null) Text(sub, style = T.small, maxLines = 1)
+            }
         }
     }
 }

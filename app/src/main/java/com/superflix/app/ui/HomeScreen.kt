@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,6 +187,7 @@ private fun DownloadRow(d: Download, onDelete: () -> Unit, onPlay: () -> Unit) {
     val l = e.live[d.hash]
     val prog = if (d.done) 1f else l?.progress ?: 0f
     val color = when {
+        d.moving -> Color(0xFF3DDCFF)
         d.done -> C.ok
         l?.error != null -> C.live
         d.paused || e.vpnBlocked -> C.warn
@@ -195,20 +197,22 @@ private fun DownloadRow(d: Download, onDelete: () -> Unit, onPlay: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(d.name, style = T.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(10.dp))
-            Pill(if (d.done) "TERMINADA" else Fmt.pct(prog), color)
+            Pill(if (d.moving) "PASANDO AL DISCO" else if (d.done) "TERMINADA" else Fmt.pct(prog), color)
         }
         Spacer(Modifier.height(8.dp))
         ProgressBar(prog, Modifier.fillMaxWidth(), color)
         Spacer(Modifier.height(6.dp))
         val info = when {
-            d.done -> "Descargada · ${Fmt.size(d.wanted)} · ${d.videos.size} vídeo(s)"
+            d.moving -> "Copiando al disco duro · ${Fmt.size(l?.doneBytes ?: 0)} de ${Fmt.size(d.wanted)}" + (if (d.autoPlay) " · se reproducirá al terminar" else "")
+            d.done -> "Descargada · ${Fmt.size(d.wanted)} · ${d.videos.size} vídeo(s)" + (l?.error?.let { " · $it" } ?: "")
             l?.error != null -> l.error
             else -> "${l?.state ?: "En cola"} · ${Fmt.size(l?.doneBytes ?: 0)} de ${Fmt.size(d.wanted)} · ↓ ${Fmt.speed(l?.down ?: 0)} · " +
-                "${l?.peers ?: 0} conexiones · queda ${Fmt.eta(l?.etaSec ?: -1)}"
+                "${l?.peers ?: 0} conexiones · queda ${Fmt.eta(l?.etaSec ?: -1)}" +
+                (if (d.finalDir.isNotBlank()) " · en la memoria interna, luego al disco" else " · directo al disco")
         }
         Text(info, style = T.small.copy(color = if (l?.error != null && !d.done) C.live else C.muted), maxLines = 2)
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (!d.moving) Row(verticalAlignment = Alignment.CenterVertically) {
             if (d.done) {
                 Btn(Icons.Rounded.PlayArrow, "Reproducir", onPlay, accent = true, enabled = d.videos.isNotEmpty())
                 Spacer(Modifier.width(8.dp))

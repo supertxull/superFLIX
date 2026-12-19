@@ -18,7 +18,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SuperTheme { Root() } }
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { SuperTheme { Root(finish = { finish() }) } }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) } catch (_: Exception) { }
         }
@@ -37,6 +38,8 @@ class MainActivity : ComponentActivity() {
     private val usb = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
             App.scope.launch { kotlinx.coroutines.delay(3000); com.superflix.app.data.Library.scan(this@MainActivity) }
+            if (intent.action == Intent.ACTION_MEDIA_MOUNTED) Toast.show("Disco conectado: organizando tu contenido…")
+            com.superflix.app.tv.App.scope.launch { kotlinx.coroutines.delay(5000); com.superflix.app.tv.App.library.scan() }
         }
     }
 
@@ -65,6 +68,17 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         App.visible = true
+        // Parte de TV: reanudar lo que se estaba viendo
+        val tv = com.superflix.app.tv.App
+        val wasBackground = tv.player.inBackground
+        tv.player.inBackground = false
+        if (wasBackground) tv.scope.launch { tv.library.scan() }
+        val tnav = com.superflix.app.tv.ui.Nav
+        when (tnav.top) {
+            is com.superflix.app.tv.ui.Overlay.Live -> tv.player.retry()
+            is com.superflix.app.tv.ui.Overlay.Local -> tv.player.video.play()
+            else -> if (tnav.tab == com.superflix.app.tv.ui.Tab.LIVE && tv.player.channel != null) tv.player.retry()
+        }
         val ps = com.superflix.app.engine.PhoneServer
         // Al abrir superFLIX (o volver tras más de 30 s fuera) el código cambia: hay que volver a escanear.
         // Volver del reproductor no cuenta.
@@ -79,6 +93,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         App.visible = false
+        val tv = com.superflix.app.tv.App
+        tv.player.pauseVideo()
+        // Al salir se vuelve a bloquear el contenido protegido con PIN
+        if (com.superflix.app.tv.ui.components.Parental.unlocked) {
+            com.superflix.app.tv.ui.components.Parental.unlocked = false
+            val tnav = com.superflix.app.tv.ui.Nav
+            if (tnav.top is com.superflix.app.tv.ui.Overlay.Live && tv.player.channel?.let { tv.prefs.isLocked(it.category, false) } == true) { tv.player.stopVideo(); tnav.pop() }
+        }
         // Si lo que tapa la pantalla es nuestro reproductor, no cuenta como salir de superFLIX
         if (!PlayerActivity.open) leftAt = System.currentTimeMillis()
     }

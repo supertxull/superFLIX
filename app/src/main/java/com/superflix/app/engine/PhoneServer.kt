@@ -15,6 +15,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import kotlin.concurrent.thread
+import kotlinx.coroutines.launch
 
 /**
  * "Añadir desde el móvil": una pequeña página web, solo dentro de tu wifi y protegida con un código,
@@ -152,8 +153,7 @@ object PhoneServer {
             "/ok" -> {
                 val id = r.q("id")?.toIntOrNull() ?: -1
                 val sel = r.all("f").mapNotNull { it.toIntOrNull() }.toSet()
-                val dir = App.prefs.saveDir
-                val err = runOnMain { e.confirm(id, sel, r.q("auto") == "1", dir) }
+                val err = runOnMain { e.confirm(id, sel, r.q("auto") == "1", r.q("dest") == "direct") }
                 if (err != null) Triple(ok, "text/html", page("No se pudo empezar", "<p>${esc(err)}</p><p><a href=\"/p?id=$id&k=$k\">Volver</a></p>"))
                 else Triple(ok, "text/html", redirect("/?k=$k"))
             }
@@ -174,6 +174,37 @@ object PhoneServer {
                     <textarea id="r" readonly rows="22" style="width:100%;box-sizing:border-box;margin-top:12px;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:10px;font:12px monospace">${esc(rep)}</textarea>
                     <p><a href="/?k=$k">Volver</a></p>"""))
             }
+            "/canales" -> Triple(ok, "text/html", channelsPage(k, null))
+            "/clista" -> {
+                val url = r.q("url").orEmpty().trim()
+                val name = r.q("name").orEmpty().trim()
+                val msg = runOnMain {
+                    when {
+                        url.contains("#EXTINF") -> {
+                            val n = com.superflix.app.tv.data.ListsIO.importText(App.inst, url); "$n lista(s) importada(s)"
+                        }
+                        url.startsWith("http", true) -> { com.superflix.app.tv.App.prefs.addCustomList(url); "Lista «${name.ifBlank { url.take(40) }}» guardada" }
+                        else -> "Pega una dirección que empiece por http, o el contenido de un archivo M3U"
+                    }
+                }
+                com.superflix.app.tv.App.scope.launch { com.superflix.app.tv.App.channels.load(true) }
+                Triple(ok, "text/html", channelsPage(k, msg))
+            }
+            "/ccanal" -> {
+                val name = r.q("name").orEmpty().trim(); val url = r.q("url").orEmpty().trim(); val cat = r.q("cat").orEmpty().ifBlank { "General" }
+                val msg = if (name.isBlank() || !url.startsWith("http", true)) "Falta el nombre o la dirección (http…)" else runOnMain {
+                    val m3u = "#EXTM3U\n#EXTINF:-1 group-title=\"$cat\",$name\n$url\n"
+                    com.superflix.app.tv.data.ListsIO.importText(App.inst, m3u); "Canal «$name» añadido"
+                }
+                com.superflix.app.tv.App.scope.launch { com.superflix.app.tv.App.channels.load(true) }
+                Triple(ok, "text/html", channelsPage(k, msg))
+            }
+            "/cquitar" -> {
+                val i = r.q("i")?.toIntOrNull() ?: -1
+                runOnMain { com.superflix.app.tv.App.prefs.customLists.getOrNull(i)?.let { com.superflix.app.tv.App.prefs.removeCustomList(it) } }
+                com.superflix.app.tv.App.scope.launch { com.superflix.app.tv.App.channels.load(true) }
+                Triple(ok, "text/html", channelsPage(k, "Lista quitada"))
+            }
             "/x" -> { e.cancelPending(r.q("id")?.toIntOrNull() ?: -1); Triple(ok, "text/html", redirect("/?k=$k")) }
             "/act" -> {
                 val hash = r.q("h").orEmpty()
@@ -193,7 +224,13 @@ object PhoneServer {
 
     private fun <T> runOnMain(f: () -> T): T = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Main) { f() }
 
-    private fun home(k: String) = page("Añadir descarga", """
+    private fun tabs(k: String, active: String) = """<nav style="display:flex;gap:8px;margin:4px 0 10px">""" +
+        listOf("Descargas" to "/?k=$k", "Canales" to "/canales?k=$k").joinToString("") { (n, h) ->
+            val on = n == active
+            "<a href=\"$h\" style=\"flex:1;text-align:center;padding:9px 0;border-radius:10px;font-weight:700;text-decoration:none;${if (on) "background:#FF4D6A;color:#07090F" else "background:#121826;color:#F2F6FC"}\">$n</a>"
+        } + "</nav>"
+
+    private fun home(k: String) = page("Añadir descarga", tabs(k, "Descargas") + """
         <form method="post" action="/add"><input type="hidden" name="k" value="$k">
         <label>Pega el enlace magnet</label>
         <textarea name="magnet" rows="4" placeholder="magnet:?xt=urn:btih:..."></textarea>
@@ -265,13 +302,39 @@ object PhoneServer {
                     <form method="post" action="/ok"><input type="hidden" name="k" value="$k"><input type="hidden" name="id" value="$id">
                     <p class=s><a href="#" onclick="t(true);return false">Todos</a> · <a href="#" onclick="t(false);return false">Ninguno</a></p>
                     $rows
+                    <h3 style="font-size:15px;margin:16px 0 6px">¿Dónde se descarga?</h3>
+                    <label class=f><input type=radio name=dest value=staged${if (App.prefs.stagedDefault) " checked" else ""}> Memoria interna y luego al disco <span class=s>(recomendado)</span></label>
+                    <label class=f><input type=radio name=dest value=direct${if (!App.prefs.stagedDefault) " checked" else ""}> Directo al disco duro <span class=s>(descargas muy grandes)</span></label>
                     <label class=f><input type=checkbox name=auto value=1> <b>Reproducir automáticamente al terminar</b></label>
-                    <p class=s>Se guardará en: ${esc(App.prefs.saveDir)}</p>
+                    <p class=s>Destino final: ${esc(com.superflix.app.data.Storage.libraryDir(App.inst).path)}</p>
                     <button>Descargar</button></form>
                     <p><a href="/x?id=$id&k=$k">Cancelar</a></p>
                     <script>function t(v){document.querySelectorAll('input[name=f]').forEach(function(c){c.checked=v})}</script>""")
             }
         }
+    }
+
+    private fun channelsPage(k: String, msg: String?): String {
+        val lists = com.superflix.app.tv.App.prefs.customLists
+        val rows = lists.mapIndexed { i, u ->
+            val label = if (u.startsWith("file:")) "Lista importada (${u.substringAfterLast('/')})" else u
+            "<div class=c><b style=\"word-break:break-all\">${esc(label)}</b><p class=s><a href=\"/cquitar?i=$i&k=$k\">Quitar</a></p></div>"
+        }.joinToString("")
+        val cats = listOf("General", "Noticias", "Deportes", "Cine", "Series", "Infantil", "Documentales", "Música")
+        return page("Mis canales", tabs(k, "Canales") + (if (msg != null) "<div class=c><b>${esc(msg)}</b></div>" else "") + """
+            <h2>Añadir una lista</h2>
+            <form method="post" action="/clista"><input type="hidden" name="k" value="$k">
+            <label>Nombre (opcional)</label><input name="name" style="width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">
+            <label>Dirección de la lista (M3U) o pega su contenido</label>
+            <textarea name="url" rows="4" placeholder="https://… .m3u   o   #EXTM3U…"></textarea>
+            <button>Guardar en la tele</button></form>
+            <h2>Añadir un canal suelto</h2>
+            <form method="post" action="/ccanal"><input type="hidden" name="k" value="$k">
+            <label>Nombre del canal</label><input name="name" style="width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">
+            <label>Dirección del vídeo (m3u8)</label><input name="url" style="width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">
+            <label>Categoría</label><select name="cat" style="width:100%;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">${cats.joinToString("") { "<option>$it</option>" }}</select>
+            <button>Añadir canal</button></form>
+            <h2>Mis listas</h2>${rows.ifEmpty { "<p class=s>Aún no has añadido ninguna.</p>" }}""")
     }
 
     private fun redirect(to: String) = "<!doctype html><meta http-equiv=\"refresh\" content=\"0;url=$to\"><a href=\"$to\">Continuar</a>"
