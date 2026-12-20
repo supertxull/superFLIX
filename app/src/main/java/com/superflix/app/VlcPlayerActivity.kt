@@ -148,7 +148,7 @@ class VlcPlayerActivity : ComponentActivity() {
         val subDir = dir.listFiles().orEmpty().firstOrNull { it.isDirectory && it.name.lowercase() in setOf("subs", "subtitles", "subtitulos") }
         val inSub = subDir?.listFiles().orEmpty().filter { it.extension.lowercase() in ext }
         (near + inSub).take(8).forEachIndexed { i, s ->
-            try { p.addSlave(Media.Slave.Type.Subtitle, Uri.fromFile(s), i == 0) } catch (_: Exception) { }
+            try { p.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, Uri.fromFile(s), i == 0) } catch (_: Exception) { }
         }
     }
 

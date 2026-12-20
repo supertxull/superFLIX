@@ -23,5 +23,5 @@ object Renderers {
                 .setEnableFloatOutput(false)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
-    }.setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
+    }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true)
 }
