@@ -58,8 +58,13 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlayerError(error: PlaybackException) {
                 val fmts = player?.currentTracks?.groups?.joinToString(" | ") { g -> (0 until g.length).joinToString { i -> g.getTrackFormat(i).let { f -> "${f.sampleMimeType} ${f.codecs ?: ""}" } } }
                 com.superflix.app.data.Diag.step("Reproductor: ${error.errorCodeName} · ${error.cause?.message ?: ""} · pistas: $fmts · ${File(path).name}")
-                com.superflix.app.ui.Toast.show("No se puede reproducir aquí (${error.errorCodeName}). Prueba «Abrir con…»")
-                finish()
+                toVlc("${error.errorCodeName}")
+            }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // Pista de audio o vídeo que ExoPlayer no sabe leer: en vez de verlo mudo o sin imagen, pasamos a VLC
+                for (t in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO)) {
+                    if (tracks.containsType(t) && !tracks.isTypeSupported(t)) { toVlc(if (t == C.TRACK_TYPE_AUDIO) "audio no compatible" else "vídeo no compatible"); return }
+                }
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) { App.prefs.setPosition(path, 0); finish() }
@@ -67,6 +72,19 @@ class PlayerActivity : ComponentActivity() {
         })
         p.prepare()
         p.playWhenReady = true
+    }
+
+    private var switched = false
+    /** Abre el mismo archivo con VLC, en el punto donde estaba. */
+    private fun toVlc(why: String) {
+        if (switched) return
+        switched = true
+        com.superflix.app.data.Diag.step("Reproductor: paso a VLC ($why) · ${File(path).name}")
+        savePos()
+        player?.stop()
+        com.superflix.app.ui.Toast.show("Abriendo con VLC…")
+        startActivity(android.content.Intent(this, VlcPlayerActivity::class.java).putExtra("path", path).putExtra("title", intent.getStringExtra("title")))
+        finish()
     }
 
     /** Subtítulos externos junto al vídeo: mismo nombre (.srt/.vtt/.ass) o carpeta "Subs". */
@@ -94,6 +112,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun savePos() {
         val p = player ?: return
+        if (p.duration <= 0 && switched) return
         val d = p.duration
         val pos = p.currentPosition
         App.prefs.setDuration(path, d)
@@ -104,7 +123,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onPause() { super.onPause(); savePos(); player?.pause() }
 
     override fun onDestroy() {
-        open = false
+        if (!switched) open = false
         savePos()
         player?.release(); player = null
         super.onDestroy()

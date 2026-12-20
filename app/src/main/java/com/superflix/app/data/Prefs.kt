@@ -33,6 +33,11 @@ class Prefs(ctx: Context) {
         private set
     fun setDown(v: Int) { downKBps = v; sp.edit().putInt("downKBps", v).apply() }
 
+    /** Reproductor: false = ExoPlayer y, si falla, VLC · true = siempre VLC. */
+    var vlcAlways by mutableStateOf(sp.getBoolean("vlcAlways", false))
+        private set
+    fun setVlcAlways(v: Boolean) { vlcAlways = v; sp.edit().putBoolean("vlcAlways", v).apply() }
+
     var vpnOnly by mutableStateOf(sp.getBoolean("vpnOnly", false))
         private set
     fun setVpn(v: Boolean) { vpnOnly = v; sp.edit().putBoolean("vpnOnly", v).apply() }

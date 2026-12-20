@@ -78,6 +78,12 @@
             android:exported="false"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.SuperFLIX" />
+        <activity
+            android:name=".VlcPlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SuperFLIX" />
 
         <service
             android:name=".engine.TorrentService"

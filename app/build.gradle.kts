@@ -8,7 +8,7 @@ val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.superflix.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.superflix.app"
@@ -74,6 +74,8 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     // Descodificador FFmpeg (de Jellyfin, GPL-3.0): audio AC3/E-AC3/DTS/TrueHD que muchas TV Box no saben reproducir
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
+    // Reproductor de reserva: VLC (libVLC, LGPL-2.1) para lo que ExoPlayer no lee (AVI/Xvid, H.264 10 bits, VC-1, WMV, PGS…)
+    implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-video:2.7.0")
 

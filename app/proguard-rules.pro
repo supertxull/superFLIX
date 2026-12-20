@@ -7,3 +7,8 @@
 -dontwarn org.openjsse.**
 -keep class androidx.media3.decoder.ffmpeg.** { *; }
 -keep class androidx.media3.exoplayer.DefaultRenderersFactory { *; }
+
+# Reproductores: FFmpeg (JNI) y VLC (JNI)
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.**

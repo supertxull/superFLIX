@@ -46,16 +46,18 @@ class App : Application(), coil.ImageLoaderFactory {
         /** Descarga recién terminada que aún no has visto (se muestra un aviso en la tele). */
         var finishedNotice by mutableStateOf<Download?>(null)
 
+        fun playerClass(): Class<*> = if (prefs.vlcAlways) VlcPlayerActivity::class.java else PlayerActivity::class.java
+
         fun playIntent(d: Download, path: String? = null): Intent? {
             val f = path ?: d.videos.firstOrNull()?.let { d.fileOf(it).absolutePath } ?: return null
-            return Intent(inst, PlayerActivity::class.java).putExtra("path", f).putExtra("title", d.name)
+            return Intent(inst, playerClass()).putExtra("path", f).putExtra("title", d.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
         /** Reproduce un archivo cualquiera (de la biblioteca). */
         fun playFile(path: String, title: String) {
             try {
-                inst.startActivity(Intent(inst, PlayerActivity::class.java).putExtra("path", path).putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                inst.startActivity(Intent(inst, playerClass()).putExtra("path", path).putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) { }
         }
 
