@@ -62,8 +62,7 @@ class PlayerManager(private val ctx: Context) {
     var inBackground = false
 
     private fun build(isVideo: Boolean): ExoPlayer {
-        val rf = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        val rf = com.superflix.app.data.Renderers.create(ctx)
         val lc = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_500, 3_000).build()
         return ExoPlayer.Builder(ctx, rf).setLoadControl(lc).build().apply {
             setAudioAttributes(

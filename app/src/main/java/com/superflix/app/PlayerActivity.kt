@@ -39,9 +39,7 @@ class PlayerActivity : ComponentActivity() {
         }
         setContentView(view)
 
-        val rf = DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-            .setEnableDecoderFallback(true)
+        val rf = com.superflix.app.data.Renderers.create(this)
         val p = ExoPlayer.Builder(this, rf).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(30_000).build()
         player = p
         view.player = p
@@ -58,6 +56,8 @@ class PlayerActivity : ComponentActivity() {
         if (pos > 0) p.seekTo(pos)
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                val fmts = player?.currentTracks?.groups?.joinToString(" | ") { g -> (0 until g.length).joinToString { i -> g.getTrackFormat(i).let { f -> "${f.sampleMimeType} ${f.codecs ?: ""}" } } }
+                com.superflix.app.data.Diag.step("Reproductor: ${error.errorCodeName} · ${error.cause?.message ?: ""} · pistas: $fmts · ${File(path).name}")
                 com.superflix.app.ui.Toast.show("No se puede reproducir aquí (${error.errorCodeName}). Prueba «Abrir con…»")
                 finish()
             }
