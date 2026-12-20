@@ -117,9 +117,9 @@ fun SettingsScreen() {
         }
         item {
             Section("Reproductor", "ExoPlayer con FFmpeg para el audio; VLC lee casi todo (AVI, 10 bits, DTS, PGS…).")
-            Choice(!prefs.vlcAlways, "Automático", "ExoPlayer y, si no puede, VLC", { prefs.setVlcAlways(false) }, Modifier.width(460.dp))
+            Choice(!prefs.vlcAlways, "Automático", "ExoPlayer y, si no puede, VLC", { prefs.chooseVlc(false) }, Modifier.width(460.dp))
             Spacer(Modifier.height(6.dp))
-            Choice(prefs.vlcAlways, "Siempre VLC", "Si algún vídeo va a tirones o sin sonido", { prefs.setVlcAlways(true) }, Modifier.width(460.dp))
+            Choice(prefs.vlcAlways, "Siempre VLC", "Si algún vídeo va a tirones o sin sonido", { prefs.chooseVlc(true) }, Modifier.width(460.dp))
         }
         item { TmdbSection() }
         item {

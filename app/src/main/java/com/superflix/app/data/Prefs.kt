@@ -36,7 +36,7 @@ class Prefs(ctx: Context) {
     /** Reproductor: false = ExoPlayer y, si falla, VLC · true = siempre VLC. */
     var vlcAlways by mutableStateOf(sp.getBoolean("vlcAlways", false))
         private set
-    fun setVlcAlways(v: Boolean) { vlcAlways = v; sp.edit().putBoolean("vlcAlways", v).apply() }
+    fun chooseVlc(v: Boolean) { vlcAlways = v; sp.edit().putBoolean("vlcAlways", v).apply() }
 
     var vpnOnly by mutableStateOf(sp.getBoolean("vpnOnly", false))
         private set
