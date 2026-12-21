@@ -95,14 +95,15 @@ fun TvBoot() {
         }
         App.scope.launch {
             App.channels.load()
-            launch { App.radio.load() }
+            launch { delay(5_000); App.radio.load() }
             launch { App.epg.load(App.channels.epgUrls, App.channels.channels) }
             if (System.currentTimeMillis() - App.prefs.lastHealthCheck > 48 * 3600_000L) {
                 // Espera unos minutos para no cargar la red justo al encender.
                 delay(180_000); App.health.checkAll(App.channels.channels)
             }
         }
-        App.scope.launch { App.library.scan() }
+        // Arranque escalonado: primero la portada; música y fotos unos segundos después
+        App.scope.launch { delay(6_000); App.library.scan() }
         while (true) { Ticker.now = System.currentTimeMillis(); delay(20_000) }
     }
 

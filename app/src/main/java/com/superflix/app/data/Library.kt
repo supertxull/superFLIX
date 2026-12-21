@@ -68,10 +68,11 @@ object Library {
     private val skipDirs = setOf("android", "lost.dir", ".trash", "\$recycle.bin", "system volume information", ".thumbnails", "dcim", "music", "podcasts", "ringtones", "alarms", "notifications")
     private const val MIN_SIZE = 40L * 1024 * 1024
 
-    fun scan(ctx: Context) {
+    fun scan(ctx: Context, delayMs: Long = 0) {
         if (scanning) return
         scanning = true
         App.scope.launch {
+            if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
             val found = withContext(Dispatchers.IO) {
                 try { doScan(ctx) } catch (e: Throwable) { Log.w("superFLIX", "scan", e); emptyList() }
             }

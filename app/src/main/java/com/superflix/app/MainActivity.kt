@@ -24,7 +24,8 @@ class MainActivity : ComponentActivity() {
             try { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1) } catch (_: Exception) { }
         }
         handle(intent)
-        com.superflix.app.data.Library.scan(this)
+        // Arranque escalonado: la biblioteca se revisa cuando la portada ya está a la vista
+        com.superflix.app.data.Library.scan(this, 2_500)
         // Volver a buscar vídeos al conectar o quitar un disco USB
         val f = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED); addAction(Intent.ACTION_MEDIA_UNMOUNTED); addAction(Intent.ACTION_MEDIA_EJECT)

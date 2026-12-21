@@ -101,7 +101,13 @@ class ChannelRepository(private val ctx: Context) {
         loading = true
         try {
             applyConfig()
-            if (channels.isEmpty()) withContext(Dispatchers.Default) { build(fromCacheOnly = true) }
+            // Arranque rápido: la lista ya preparada de la última vez; si no vale, se prepara desde las listas guardadas
+            if (channels.isEmpty()) {
+                if (withContext(Dispatchers.IO) { loadSnapshot() }) {
+                    // Con la portada ya a la vista, las listas se revisan unos segundos después
+                    if (!force) kotlinx.coroutines.delay(8_000)
+                } else withContext(Dispatchers.Default) { build(fromCacheOnly = true) }
+            }
             refreshConfig()
             applyConfig()
             withContext(Dispatchers.Default) { build(fromCacheOnly = false, force = force) }
@@ -181,6 +187,81 @@ class ChannelRepository(private val ctx: Context) {
             if (list.isNotEmpty() || channels.isEmpty()) channels = list
             status = st
             epgUrls = epg.toList()
+        }
+        // Se guarda en cuanto está preparada (no al cerrar: al apagar con el mando no daría tiempo)
+        if (!fromCacheOnly && list.isNotEmpty()) withContext(Dispatchers.IO) { saveSnapshot(list, st, epg.toList(), signature()) }
+    }
+
+    // ---- Lista preparada (instantánea) ----
+    private val snapFile = File(ctx.filesDir, "canales-preparados.json")
+
+    /** Qué listas y opciones se usaron: si cambian, la instantánea ya no vale. */
+    private fun signature(): String {
+        val adultOn = App.prefs.adultEnabled && App.prefs.pinHash != null
+        val ids = sources.filter { it.enabled && it.id !in App.prefs.disabledSources && (!it.adult || adultOn) }.map { it.id }.sorted()
+        return "v1|$adultOn|" + ids.joinToString(",")
+    }
+
+    private fun saveSnapshot(list: List<Channel>, st: Map<String, SourceStatus>, epg: List<String>, sig: String) {
+        try {
+            val arr = org.json.JSONArray()
+            for (c in list) {
+                val o = JSONObject()
+                o.put("i", c.id); o.put("n", c.name); o.put("c", c.category); o.put("g", c.group); o.put("s", c.sourceId); o.put("#", c.number)
+                c.logo?.let { o.put("l", it) }; c.tvgId?.let { o.put("t", it) }
+                if (c.country.isNotEmpty()) o.put("co", c.country)
+                if (c.tags.isNotEmpty()) o.put("tg", c.tags)
+                val sa = org.json.JSONArray()
+                for (r in c.streams) {
+                    val so = JSONObject(); so.put("u", r.url); so.put("s", r.sourceId)
+                    r.userAgent?.let { so.put("a", it) }; r.referer?.let { so.put("r", it) }
+                    sa.put(so)
+                }
+                o.put("x", sa)
+                arr.put(o)
+            }
+            val stJ = JSONObject()
+            st.forEach { (k, v) -> stJ.put(k, JSONObject().put("n", v.count).put("ok", v.ok).put("m", v.message).put("t", v.time)) }
+            val root = JSONObject().put("sig", sig).put("ch", arr).put("st", stJ).put("epg", org.json.JSONArray(epg))
+            // Primero a un temporal y luego se cambia el nombre: un apagón nunca deja el archivo a medias
+            val tmp = File(snapFile.path + ".tmp")
+            tmp.writeText(root.toString())
+            if (!tmp.renameTo(snapFile)) { snapFile.delete(); tmp.renameTo(snapFile) }
+        } catch (_: Exception) { }
+    }
+
+    /** true si ha cargado la lista preparada de la última vez. */
+    private suspend fun loadSnapshot(): Boolean {
+        try {
+            if (!snapFile.exists()) return false
+            val root = JSONObject(snapFile.readText())
+            if (root.optString("sig") != withContext(Dispatchers.Main) { signature() }) return false
+            val arr = root.getJSONArray("ch")
+            val list = ArrayList<Channel>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val sa = o.getJSONArray("x")
+                val streams = (0 until sa.length()).map { j ->
+                    val so = sa.getJSONObject(j)
+                    StreamRef(so.getString("u"), so.getString("s"), so.optString("a").ifEmpty { null }, so.optString("r").ifEmpty { null })
+                }
+                list += Channel(
+                    id = o.getString("i"), name = o.getString("n"), logo = o.optString("l").ifEmpty { null },
+                    category = o.getString("c"), group = o.optString("g"), tvgId = o.optString("t").ifEmpty { null },
+                    streams = streams, sourceId = o.getString("s"), number = o.optInt("#"),
+                    tags = o.optString("tg"), country = o.optString("co"),
+                )
+            }
+            if (list.isEmpty()) return false
+            val st = HashMap<String, SourceStatus>()
+            root.optJSONObject("st")?.let { j -> j.keys().forEach { k -> val v = j.getJSONObject(k); st[k] = SourceStatus(v.optInt("n"), v.optBoolean("ok"), v.optString("m"), v.optLong("t")) } }
+            val epg = root.optJSONArray("epg")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            withContext(Dispatchers.Main) {
+                if (channels.isEmpty()) { channels = list; status = st; epgUrls = epg }
+            }
+            return true
+        } catch (_: Exception) {
+            return false   // dañada o de otra versión: se prepara como siempre
         }
     }
 

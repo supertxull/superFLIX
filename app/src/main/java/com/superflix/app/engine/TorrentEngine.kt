@@ -83,6 +83,9 @@ class TorrentEngine(private val ctx: Context) {
     fun start() {
         exec.execute {
             try {
+                // Arranque escalonado: el motor espera unos segundos para no quitarle potencia a la portada
+                // (lo que se pida mientras tanto se pone en cola y se hace justo después)
+                Thread.sleep(4_000)
                 Diag.step("Motor: arrancando libtorrent")
                 val sp = SettingsPack()
                     .uploadRateLimit(App.prefs.upKBps * 1024)
