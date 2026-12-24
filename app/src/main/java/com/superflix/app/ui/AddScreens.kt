@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -145,13 +146,14 @@ private fun PickReady(id: Int, ctx: Context) {
     var auto by remember(id) { mutableStateOf(false) }
     val dir = File(App.prefs.saveDir)
     val total = p.files.filter { it.index in sel }.sumOf { it.size }
-    val free = Storage.free(dir)
+    val free = Storage.freeLive(dir)
     val fat = remember(App.prefs.saveDir) { Storage.isFat32(ctx, dir) }
     val tooBig = fat && p.files.any { it.index in sel && it.size > Storage.FAT_LIMIT }
     val startBtn = remember { FocusRequester() }
     var direct by remember(id) { mutableStateOf(!App.prefs.stagedDefault) }
     val ctxL = LocalContext.current
-    val lib = remember { Storage.libraryDir(ctxL) }
+    val lib by androidx.compose.runtime.produceState(dir) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Storage.libraryDir(ctxL) } }
+    var busy by remember(id) { mutableStateOf(false) }
     val internalFree = remember { Storage.free(Storage.stagingDir(ctxL)) }
     val fits = internalFree > total + 1024L * 1024 * 1024
 
@@ -197,8 +199,16 @@ private fun PickReady(id: Int, ctx: Context) {
             Check(auto, "Reproducir al terminar", { auto = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
             Btn(Icons.Rounded.Download, "Descargar", {
-                val err = e.confirm(id, sel, auto, direct || !fits)
-                if (err != null) Toast.show(err) else { Toast.show("Descarga añadida"); Nav.back() }
+                if (!busy) {
+                    busy = true
+                    // Fuera del hilo de la pantalla: si el disco tarda, la app no se cuelga.
+                    // Al añadirse, esta pantalla se cierra sola (la descarga deja de estar pendiente).
+                    App.scope.launch {
+                        val err = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { e.confirm(id, sel, auto, direct || !fits) }
+                        Toast.show(err ?: "Descarga añadida")
+                        busy = false
+                    }
+                }
             }, accent = true, enabled = sel.isNotEmpty(), focusRequester = startBtn)
             Spacer(Modifier.height(8.dp))
             Btn(null, "Cancelar", { e.cancelPending(id); Nav.back() })

@@ -169,7 +169,7 @@ private fun SideMenu() {
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.panel).padding(10.dp)) {
             Text(
                 (if (App.engine.totalDown > 0) "↓ ${Fmt.speed(App.engine.totalDown)}\n" else "") +
-                    "Libre: ${Fmt.size(com.superflix.app.data.Storage.free(java.io.File(App.prefs.saveDir)))}",
+                    "Libre: ${Fmt.size(com.superflix.app.data.Storage.freeLive(java.io.File(App.prefs.saveDir)))}",
                 style = T.small,
             )
         }

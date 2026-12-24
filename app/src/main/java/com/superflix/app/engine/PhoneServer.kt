@@ -182,7 +182,7 @@ object PhoneServer {
             "/ok" -> {
                 val id = r.q("id")?.toIntOrNull() ?: -1
                 val sel = r.all("f").mapNotNull { it.toIntOrNull() }.toSet()
-                val err = runOnMain { e.confirm(id, sel, r.q("auto") == "1", r.q("dest") == "direct") }
+                val err = e.confirm(id, sel, r.q("auto") == "1", r.q("dest") == "direct")
                 if (err != null) Triple(ok, "text/html", page("No se pudo empezar", "<p>${esc(err)}</p><p><a href=\"/p?id=$id&k=$k\">Volver</a></p>"))
                 else Triple(ok, "text/html", redirect("/?k=$k"))
             }
@@ -204,7 +204,7 @@ object PhoneServer {
                     <p><a href="/?k=$k">Volver</a></p>"""))
             }
             "/diag" -> {
-                val rep = runOnMain { com.superflix.app.data.Diag.now() }
+                val rep = com.superflix.app.data.Diag.now()
                 Triple(ok, "text/html", page("Diagnóstico", """
                     <p class=s>Copia este texto y pégalo en el chat con Claude.</p>
                     <button onclick="var t=document.getElementById('r');t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand('copy')}catch(e){};this.textContent=ok?'Copiado ✓':'Mantén pulsado el texto y elige Copiar'">Copiar</button>

@@ -69,8 +69,8 @@ object Diag {
             appendLine("Destino real: ${lib.path} · libres ${Fmt.size(Storage.free(lib))}")
             appendLine("Memoria interna: libres ${Fmt.size(Storage.free(st))}")
             appendLine("Permiso de archivos: ${Storage.hasAllFiles()}")
-            e.pending.forEach { appendLine("Pendiente: ${it.name.ifBlank { it.label }} · ${it.state} ${it.error ?: ""}") }
-            e.items.forEach { d -> val l = e.live[d.hash]; appendLine("Descarga: ${d.name} · terminada=${d.done} pausada=${d.paused} · ${l?.state ?: ""} ${l?.error ?: ""}") }
+            e.pending.toList().forEach { appendLine("Pendiente: ${it.name.ifBlank { it.label }} · ${it.state} ${it.error ?: ""}") }
+            e.items.toList().forEach { d -> val l = e.live[d.hash]; appendLine("Descarga: ${d.name} · terminada=${d.done} pausada=${d.paused} · ${l?.state ?: ""} ${l?.error ?: ""}") }
             appendLine(); appendLine("Últimos pasos:"); append(last)
         }
     }

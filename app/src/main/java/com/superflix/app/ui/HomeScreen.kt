@@ -81,7 +81,7 @@ fun TorrentsScreen() {
     var writable by remember { mutableStateOf(true) }
     LaunchedEffect(App.prefs.saveDir) {
         fat = Storage.isFat32(ctx, dir)
-        writable = Storage.canWrite(dir)
+        writable = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Storage.canWrite(dir) }
     }
     LaunchedEffect(Unit) { try { first.requestFocus() } catch (_: Exception) { } }
 
@@ -96,7 +96,7 @@ fun TorrentsScreen() {
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 Text("↓ ${Fmt.speed(e.totalDown)}   ↑ ${Fmt.speed(e.totalUp)}", style = T.title)
-                Text("Libre: ${Fmt.size(Storage.free(dir))}", style = T.small)
+                Text("Libre: ${Fmt.size(Storage.freeLive(dir))}", style = T.small)
             }
         }
         Spacer(Modifier.height(14.dp))

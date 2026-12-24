@@ -95,20 +95,54 @@ object Storage {
         else File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "superFLIX")
 
     /** Comprueba de verdad que se puede escribir (crea y borra un archivo de prueba). */
-    fun canWrite(dir: File): Boolean = try {
+    fun canWrite(dir: File): Boolean = bounded(6_000, false, dir) {
         dir.mkdirs()
         val f = File(dir, ".superflix_prueba")
         f.writeText("ok")
         val ok = f.readText() == "ok"
         f.delete()
         ok
-    } catch (_: Exception) { false }
+    }
 
-    fun free(dir: File): Long = try {
+    /** Discos que no han contestado a tiempo (no se les vuelve a preguntar durante un minuto). */
+    private val stuck = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Pregunta algo al disco con tiempo límite: un USB que no responde no puede dejar colgada la app. */
+    private fun <R> bounded(ms: Long, default: R, dir: File, f: () -> R): R {
+        stuck[dir.path]?.let { if (System.currentTimeMillis() - it < 60_000) return default }
+        val out = java.util.concurrent.atomic.AtomicReference<R>(default)
+        val t = Thread({ try { out.set(f()) } catch (_: Throwable) { } }, "superflix-disco").apply { isDaemon = true; start() }
+        t.join(ms)
+        if (t.isAlive) {
+            stuck[dir.path] = System.currentTimeMillis()
+            Diag.step("El disco no responde: ${dir.path}")
+            return default
+        }
+        stuck.remove(dir.path)
+        return out.get()
+    }
+
+    private val freeState = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    private val freeAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Espacio libre para las pantallas: devuelve el último dato conocido y lo renueva en segundo plano. */
+    fun freeLive(dir: File): Long {
+        val now = System.currentTimeMillis()
+        if (now - (freeAt[dir.path] ?: 0L) > 10_000) {
+            freeAt[dir.path] = now
+            kotlin.concurrent.thread(name = "superflix-libre", isDaemon = true) {
+                val v = free(dir)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { if (freeState[dir.path] != v) freeState[dir.path] = v }
+            }
+        }
+        return freeState[dir.path] ?: 0L
+    }
+
+    fun free(dir: File): Long = bounded(4_000, 0L, dir) {
         var d: File? = dir
         while (d != null && !d.exists()) d = d.parentFile
-        d?.usableSpace ?: 0
-    } catch (_: Exception) { 0 }
+        d?.usableSpace ?: 0L
+    }
 
     /**
      * Intenta averiguar el formato del disco (vfat = FAT32, exfat, ntfs…) leyendo los puntos de montaje.

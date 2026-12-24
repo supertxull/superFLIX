@@ -233,16 +233,20 @@ class TorrentEngine(private val ctx: Context) {
 
     fun cancelPending(id: Int) = ui { pending.removeAll { it.id == id } }
 
-    /** Confirmar: empieza la descarga con los archivos elegidos. */
+    /** Pendientes ya confirmados (pulsar «Descargar» dos veces no la añade dos veces). */
+    private val confirmed = java.util.Collections.synchronizedSet(HashSet<Int>())
+
     /**
      * Empieza la descarga. Si [direct] es false, se baja en la memoria interna y al terminar se pasa a la
      * carpeta de la biblioteca (el disco solo trabaja al final). Si no cabe dentro, se baja directa al disco.
      */
+    @Synchronized
     fun confirm(id: Int, selected: Set<Int>, autoPlay: Boolean, direct: Boolean): String? {
-        val p = pending.firstOrNull { it.id == id } ?: return "Ya no está pendiente"
+        val p = pending.toList().firstOrNull { it.id == id } ?: return "Ya no está pendiente"
+        if (id in confirmed) return "Ya se ha añadido"
         val bytes = p.bytes ?: return "Aún no hay lista de archivos"
         if (selected.isEmpty()) return "Elige al menos un archivo"
-        if (items.any { it.hash == p.hash }) { cancelPending(id); return "Esta descarga ya está en la lista" }
+        if (items.toList().any { it.hash == p.hash }) { cancelPending(id); return "Esta descarga ya está en la lista" }
         val files = p.files.map { it.copy(selected = it.index in selected) }
         val wanted = files.filter { it.selected }.sumOf { it.size }
         val finalDir = Storage.libraryDir(ctx)
@@ -267,9 +271,13 @@ class TorrentEngine(private val ctx: Context) {
         val saveDir = d.saveDir
         try { File(saveDir).mkdirs(); torrentFile(d.hash).writeBytes(bytes) } catch (e: Exception) { return "No se pudo guardar: ${e.message}" }
         persist(d)
-        ui { items.add(0, d); pending.removeAll { it.id == id } }
+        confirmed += id
+        ui {
+            if (items.none { it.hash == d.hash }) items.add(0, d)
+            pending.removeAll { it.id == id }
+            TorrentService.ensure(ctx)
+        }
         addToSession(d)
-        TorrentService.ensure(ctx)
         return null
     }
 

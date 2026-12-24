@@ -94,7 +94,7 @@ fun SettingsScreen() {
         item {
             Section("Carpetas")
             Text("Películas y series (y destino de las descargas)", style = T.title)
-            Text("${prefs.saveDir} · libre ${Fmt.size(Storage.free(dir))} · ${Storage.fsLabel(fs)}", style = T.small)
+            Text("${prefs.saveDir} · libre ${Fmt.size(Storage.freeLive(dir))} · ${Storage.fsLabel(fs)}", style = T.small)
             if (fs != null && Storage.fsLabel(fs) == "FAT32") {
                 Spacer(Modifier.height(6.dp))
                 Banner("FAT32: no admite archivos de más de 4 GB. Para películas grandes usa un disco en NTFS o exFAT.")
@@ -228,7 +228,7 @@ fun FolderScreen(target: String = "save") {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(4.dp)) {
             if (cur == null) {
                 items(vols) { v ->
-                    Row2(Icons.Rounded.SdStorage, v.label, "${v.root.path} · libre ${Fmt.size(Storage.free(v.root))}",
+                    Row2(Icons.Rounded.SdStorage, v.label, "${v.root.path} · libre ${Fmt.size(Storage.freeLive(v.root))}",
                         focus = if (v == vols.first()) first else null) {
                         if (v.ownFolder) choose(File(v.root, "superFLIX")) else cur = v.root
                     }
