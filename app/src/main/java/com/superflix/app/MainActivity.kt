@@ -83,7 +83,12 @@ class MainActivity : ComponentActivity() {
         val ps = com.superflix.app.engine.PhoneServer
         // Al abrir superFLIX (o volver tras más de 30 s fuera) el código cambia: hay que volver a escanear.
         // Volver del reproductor no cuenta.
-        if (leftAt == 0L || System.currentTimeMillis() - leftAt > 30_000) ps.newCode()
+        // Volver de «Abrir con…» (otro reproductor) tampoco cuenta, hasta 6 horas.
+        val away = System.currentTimeMillis() - leftAt
+        val fromOther = externalPlayer && away < 6 * 3600_000L
+        externalPlayer = false
+        // leftAt = -1: lo que tapaba la pantalla era nuestro reproductor (antes el código cambiaba igualmente por error)
+        if (leftAt == 0L || (leftAt > 0L && away > 30_000 && !fromOther)) ps.newCode()
         leftAt = -1L
         // Al volver (por ejemplo tras conceder el permiso de archivos), refrescar la biblioteca si hace rato
         if (System.currentTimeMillis() - com.superflix.app.data.Library.lastScan > 120_000) com.superflix.app.data.Library.scan(this)
@@ -109,5 +114,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Cuándo se salió de superFLIX (0 = nunca abierta en este proceso; -1 = está abierta). */
         private var leftAt = 0L
+        /** Se ha abierto un vídeo en otro reproductor con «Abrir con…». */
+        var externalPlayer = false
     }
 }

@@ -122,6 +122,7 @@ fun DetailScreen(id: String) {
                                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", main.file)
                                 val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 ctx.startActivity(Intent.createChooser(i, "Abrir con…").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            com.superflix.app.MainActivity.externalPlayer = true
                             } catch (_: Exception) { Toast.show("No hay ninguna otra app de vídeo instalada (prueba VLC)") }
                         })
                         Spacer(Modifier.width(8.dp))

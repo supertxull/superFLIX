@@ -80,12 +80,17 @@ class TorrentEngine(private val ctx: Context) {
 
     // ---------------------------------------------------------------- arranque
 
+    /** Se abre en cuanto alguien pide algo: el motor deja de esperar y arranca ya. */
+    private val hurry = java.util.concurrent.CountDownLatch(1)
+    @Volatile var startError: String? = null; private set
+    val ready: Boolean get() = sm != null
+
     fun start() {
         exec.execute {
             try {
                 // Arranque escalonado: el motor espera unos segundos para no quitarle potencia a la portada
-                // (lo que se pida mientras tanto se pone en cola y se hace justo después)
-                Thread.sleep(4_000)
+                // (si mientras tanto se añade algo, arranca en ese mismo momento)
+                hurry.await(4, java.util.concurrent.TimeUnit.SECONDS)
                 Diag.step("Motor: arrancando libtorrent")
                 val sp = SettingsPack()
                     .uploadRateLimit(App.prefs.upKBps * 1024)
@@ -117,6 +122,7 @@ class TorrentEngine(private val ctx: Context) {
                 main.post { saved.filter { it.moving }.forEach { moveToDisk(it.hash) } }
                 thread(name = "superflix-poll", isDaemon = true) { pollLoop() }
             } catch (e: Throwable) {
+                startError = e.message ?: e.toString()
                 Diag.step("Motor: ERROR al arrancar: $e")
                 Log.e(TAG, "No arranca el motor", e)
                 ui { com.superflix.app.ui.Toast.show("No se pudo iniciar el motor torrent: ${e.message}") }
@@ -181,10 +187,11 @@ class TorrentEngine(private val ctx: Context) {
 
     private fun resolve(id: Int, uri: String) {
         thread(name = "superflix-magnet-$id", isDaemon = true) {
+            hurry.countDown()
             var waited = 0
-            while (sm == null && waited < 30) { Thread.sleep(500); waited++ }
+            while (sm == null && startError == null && waited < 120) { Thread.sleep(500); waited++ }
             val s = sm
-            if (s == null) { setPending(id) { it.copy(state = PState.ERROR, error = "El motor torrent no está listo") }; return@thread }
+            if (s == null) { setPending(id) { it.copy(state = PState.ERROR, error = "El motor torrent no arranca${startError?.let { e -> ": $e" } ?: ""}. Cierra y vuelve a abrir superFLIX.") }; return@thread }
             if (vpnBlocked) { setPending(id) { it.copy(state = PState.ERROR, error = "No hay VPN activa y tienes marcado «Solo con VPN»") }; return@thread }
             try {
                 Diag.step("Magnet: buscando la lista de archivos")
@@ -201,6 +208,7 @@ class TorrentEngine(private val ctx: Context) {
 
     /** Añade un archivo .torrent (desde el móvil o abierto con superFLIX). */
     fun addTorrentBytes(bytes: ByteArray, label: String = "Archivo .torrent"): Int? {
+        hurry.countDown()
         val id = nextId.getAndIncrement()
         ui { pending.add(0, Pending(id, label, PState.RESOLVING)) }
         return try { ready(id, bytes); id } catch (e: Throwable) {
@@ -244,6 +252,12 @@ class TorrentEngine(private val ctx: Context) {
             useStaging = false
             com.superflix.app.ui.Toast.show("No cabe en la memoria interna: se descarga directamente en el disco")
         }
+        val target = if (useStaging) staging else finalDir
+        val free = Storage.free(target)
+        if (free in 1 until wanted) {
+            Diag.step("No cabe: hacen falta ${Fmt.size(wanted)} y quedan ${Fmt.size(free)} en ${target.path}")
+            return "No cabe: hacen falta ${Fmt.size(wanted)} y solo quedan ${Fmt.size(free)} libres. Borra algo en la Biblioteca o conecta el disco."
+        }
         val d = Download(
             hash = p.hash, name = p.name.ifBlank { p.label }, saveDir = (if (useStaging) staging else finalDir).absolutePath,
             files = files, autoPlay = autoPlay, done = false, paused = false, addedAt = System.currentTimeMillis(),
@@ -261,7 +275,8 @@ class TorrentEngine(private val ctx: Context) {
 
     private fun addToSession(d: Download) {
         exec.execute {
-            val s = sm ?: return@execute
+            val s = sm
+            if (s == null) { ui { live[d.hash] = Live(state = "Error", error = "El motor torrent no ha arrancado. Cierra y vuelve a abrir superFLIX.") }; return@execute }
             try {
                 Diag.step("Añadir a libtorrent: «${d.name}» → ${d.saveDir} (pausada=${d.paused || vpnBlocked})")
                 val ti = TorrentInfo(torrentFile(d.hash))

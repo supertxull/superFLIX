@@ -56,6 +56,25 @@ object Diag {
         try { if (::dir.isInitialized) stepsFile.writeText(steps.joinToString("\n")) } catch (_: Exception) { }
     }
 
+    /** Cómo está superFLIX ahora mismo (para la página «Diagnóstico» del móvil). */
+    fun now(): String {
+        val c = com.superflix.app.App.inst; val e = com.superflix.app.App.engine; val p = com.superflix.app.App.prefs
+        val last = synchronized(this) { steps.joinToString("\n") }
+        return buildString {
+            appendLine("superFLIX ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}")
+            appendLine("Motor torrent: ${if (e.ready) "en marcha" else "PARADO ${e.startError ?: "(arrancando)"}"}")
+            appendLine("Solo con VPN: ${p.vpnOnly} · VPN activa: ${Vpn.active(c)} · bloqueado: ${e.vpnBlocked}")
+            val lib = Storage.libraryDir(c); val st = Storage.stagingDir(c)
+            appendLine("Carpeta elegida: ${p.saveDir}")
+            appendLine("Destino real: ${lib.path} · libres ${Fmt.size(Storage.free(lib))}")
+            appendLine("Memoria interna: libres ${Fmt.size(Storage.free(st))}")
+            appendLine("Permiso de archivos: ${Storage.hasAllFiles()}")
+            e.pending.forEach { appendLine("Pendiente: ${it.name.ifBlank { it.label }} · ${it.state} ${it.error ?: ""}") }
+            e.items.forEach { d -> val l = e.live[d.hash]; appendLine("Descarga: ${d.name} · terminada=${d.done} pausada=${d.paused} · ${l?.state ?: ""} ${l?.error ?: ""}") }
+            appendLine(); appendLine("Últimos pasos:"); append(last)
+        }
+    }
+
     private fun reasonName(r: Int) = when (r) {
         ApplicationExitInfo.REASON_CRASH -> "Error de la app (Java/Kotlin)"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "Error en código nativo (motor torrent u otra librería)"

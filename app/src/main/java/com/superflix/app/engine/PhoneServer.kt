@@ -36,8 +36,33 @@ object PhoneServer {
 
     private fun bump() { stopAt = System.currentTimeMillis() + 15 * 60_000L }
 
+    private var watching = false
+
+    /**
+     * Vigila la red mientras superFLIX está abierta: si la wifi tarda en conectar al encender, o la TV Box
+     * cambia de dirección, la página y el QR se ponen al día solos.
+     */
+    private fun watch() {
+        if (watching) return
+        watching = true
+        thread(name = "superflix-web-red", isDaemon = true) {
+            while (true) {
+                Thread.sleep(5_000)
+                try {
+                    if (App.visible) start() else if (running && System.currentTimeMillis() > stopAt) stop()
+                } catch (_: Throwable) { }
+            }
+        }
+    }
+
+    @Synchronized
     fun start() {
-        if (running) { bump(); return }
+        watch()
+        if (running) {
+            bump()
+            localIp()?.let { val a = "http://$it:$PORT"; if (a != address) address = a }
+            return
+        }
         val ip = localIp() ?: run { address = ""; return }
         if (code.isEmpty()) newCode()
         address = "http://$ip:$PORT"
@@ -54,12 +79,6 @@ object PhoneServer {
                     } catch (_: Exception) { }
                 }
             }
-            thread(isDaemon = true) {
-                while (running) {
-                    Thread.sleep(10_000)
-                    if (App.visible) bump() else if (System.currentTimeMillis() > stopAt) stop()
-                }
-            }
         } catch (e: Exception) { running = false; address = "" }
     }
 
@@ -74,6 +93,7 @@ object PhoneServer {
         showManual = false
     }
 
+    @Synchronized
     fun stop() {
         running = false
         showManual = false
@@ -128,9 +148,18 @@ object PhoneServer {
         val ok = "200 OK"
         // El QR abre http://IP:PUERTO/CÓDIGO: entra directamente
         if (r.path == "/$code") return Triple("200 OK", "text/html", redirect("/?k=$code"))
-        if (r.q("k") != code) return Triple(ok, "text/html", page("Código caducado o incorrecto: vuelve a escanear el QR de la tele o escribe el código", """
-            <form method="get" action="/"><input name="k" inputmode="numeric" placeholder="Código de 6 cifras" autofocus>
-            <button>Entrar</button></form>"""))
+        if (r.q("k") != code) {
+            if (r.path == "/s") return Triple(ok, "text/html", "<div class=c><b>⚠ El código de la tele ha cambiado</b><p class=s>Vuelve a escanear el QR para seguir.</p></div>")
+            com.superflix.app.data.Diag.step("Móvil: código caducado o incorrecto en ${r.path}")
+            // Si venía con un magnet o un .torrent, no se pierde: se añade al escribir el código nuevo
+            val keep = if (r.path != "/add") "" else listOf("magnet", "t", "tn").joinToString("") { n ->
+                r.q(n)?.takeIf { it.isNotBlank() }?.let { "<input type=\"hidden\" name=\"$n\" value=\"${esc(it)}\">" } ?: ""
+            }
+            return Triple(ok, "text/html", page("El código ha cambiado", """
+            <p>${if (keep.isEmpty()) "Vuelve a escanear el QR de la tele o escribe el código." else "<b>Aún no se ha añadido.</b> Escribe el código que sale en la tele (Torrents → Manual) y se añadirá sin tener que pegarlo otra vez."}</p>
+            <form method="${if (keep.isEmpty()) "get" else "post"}" action="${if (keep.isEmpty()) "/" else "/add"}">$keep<input name="k" inputmode="numeric" placeholder="Código de 6 cifras" autofocus>
+            <button>${if (keep.isEmpty()) "Entrar" else "Añadir"}</button></form>"""))
+        }
         bump()
         val k = code
         val e = App.engine
@@ -146,7 +175,7 @@ object PhoneServer {
                     magnet.isNotEmpty() -> e.addMagnet(magnet)
                     else -> null
                 }
-                if (id == null) Triple(ok, "text/html", page("Algo no ha ido bien", "<p>No es un enlace magnet ni un .torrent válido.</p><p><a href=\"/?k=$k\">Volver</a></p>"))
+                if (id == null) Triple(ok, "text/html", page("Algo no ha ido bien", "<p>No es un enlace magnet ni un .torrent válido. El enlace tiene que empezar por «magnet:?».</p><p><a href=\"/?k=$k\">Volver</a></p>"))
                 else Triple(ok, "text/html", redirect("/p?id=$id&k=$k"))
             }
             "/p" -> Triple(ok, "text/html", pendingPage(r.q("id")?.toIntOrNull() ?: -1, k))
@@ -170,6 +199,14 @@ object PhoneServer {
                 val rep = com.superflix.app.data.Diag.report()
                 Triple(ok, "text/html", page("Informe del último cierre", if (rep.isEmpty()) "<p>No hay ningún informe: la app no se ha cerrado de golpe.</p><p><a href=\"/?k=$k\">Volver</a></p>" else """
                     <p class=s>Pulsa «Copiar» y pégalo en el chat con Claude.</p>
+                    <button onclick="var t=document.getElementById('r');t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand('copy')}catch(e){};this.textContent=ok?'Copiado ✓':'Mantén pulsado el texto y elige Copiar'">Copiar</button>
+                    <textarea id="r" readonly rows="22" style="width:100%;box-sizing:border-box;margin-top:12px;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:10px;font:12px monospace">${esc(rep)}</textarea>
+                    <p><a href="/?k=$k">Volver</a></p>"""))
+            }
+            "/diag" -> {
+                val rep = runOnMain { com.superflix.app.data.Diag.now() }
+                Triple(ok, "text/html", page("Diagnóstico", """
+                    <p class=s>Copia este texto y pégalo en el chat con Claude.</p>
                     <button onclick="var t=document.getElementById('r');t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand('copy')}catch(e){};this.textContent=ok?'Copiado ✓':'Mantén pulsado el texto y elige Copiar'">Copiar</button>
                     <textarea id="r" readonly rows="22" style="width:100%;box-sizing:border-box;margin-top:12px;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:10px;font:12px monospace">${esc(rep)}</textarea>
                     <p><a href="/?k=$k">Volver</a></p>"""))
@@ -248,6 +285,7 @@ object PhoneServer {
         <label>Pega tu «API Key» de TMDB (32 caracteres)</label>
         <input name="key" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;background:#121826;color:#F2F6FC;border:1px solid #2A3447;border-radius:12px;padding:12px;font-size:15px">
         <button>Guardar clave</button></form>
+        <p class=s><a href="/diag?k=$k">Diagnóstico →</a> (si algo no funciona)</p>
         <p class=s>Esta página solo funciona dentro de tu wifi y se apaga sola a los 15 minutos sin uso.</p>
         <script>
         document.getElementById('file').onchange=function(ev){var f=ev.target.files[0];if(!f)return;
